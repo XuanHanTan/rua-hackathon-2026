@@ -19,7 +19,7 @@ class Pose:
     jaw_yaw: float | None = None
 
 
-HOME = Pose((0.14, 0.0, 0.20))
+HOME = Pose((0.18, 0.0, 0.18))
 # Survey poses, best first: the wrist camera sees the whole food zone with nothing under the claw.
 # Found with the camera model against the sim scene; startup takes the first the planner can reach.
 SURVEY_CANDIDATES = (
@@ -29,7 +29,7 @@ SURVEY_CANDIDATES = (
     Pose((0.17, 0.0, 0.16), (1.0, 0.0, -1.0)),
 )
 SURVEY = SURVEY_CANDIDATES[0]
-CARRY = Pose((0.15, 0.06, 0.18))
+CARRY = Pose((0.18, 0.06, 0.18))
 FACE_APPROACH = Pose((0.04, 0.155, 0.26))
 # Where tools/try_part.py releases food when no face is involved.
 AIR = Pose((0.15, 0.12, 0.18))
