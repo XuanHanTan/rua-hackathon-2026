@@ -1,5 +1,6 @@
 import math
 
+import numpy as np
 import pytest
 
 from skills import chips
@@ -26,7 +27,8 @@ def test_pinch_puts_the_fingertips_beside_the_chip_below_its_edge():
 def test_pinch_accepts_a_normal_pointing_down():
     up = chips.pinch((0.24, -0.05, 0.04), _normal(50, 200), depth=0.005)
     down = chips.pinch((0.24, -0.05, 0.04), tuple(-v for v in _normal(50, 200)), depth=0.005)
-    assert down == up
+    assert down.xyz == pytest.approx(up.xyz)
+    assert down.rotation == pytest.approx(up.rotation)
 
 
 def test_pinch_yaw_is_in_the_planner_range():
@@ -123,3 +125,40 @@ def test_a_chip_whose_underside_faces_the_nearby_wall_is_skipped():
     # In the middle of the bowl there's room either way.
     middle = ((0.245, -0.05, 0.03), _normal(45, 180))
     assert not chips.finger_toward_wall(middle, centre)
+
+
+def test_a_tilted_approach_leans_along_the_reach():
+    a = chips.approach_for(math.radians(30), (0.24, 0.0, 0.02))
+    assert a == pytest.approx((0.5, 0.0, -math.sqrt(3) / 2))
+    back = chips.approach_for(math.radians(-30), (0.0, 0.24, 0.02))
+    assert back == pytest.approx((0.0, -0.5, -math.sqrt(3) / 2))
+
+
+def test_a_tilted_pinch_closes_across_the_face_and_square_to_the_approach():
+    top, normal = (0.24, 0.0, 0.04), _normal(45, 180)  # upper face looks back toward the base
+    approach = chips.approach_for(math.radians(-30), top)  # so come in leaning back toward the base
+    grip = chips.pinch(top, normal, 0.008, approach)
+    x, y, z = (grip.rotation[:, i] for i in range(3))
+    assert z == pytest.approx(approach)
+    assert float(x @ z) == pytest.approx(0.0, abs=1e-9)
+    assert float(x @ np.asarray(normal)) > 0.9  # closing nearly along the face normal
+    assert np.cross(x, y) == pytest.approx(z)
+
+
+def test_straight_down_matches_the_vertical_pinch():
+    top, normal = (0.24, -0.05, 0.04), _normal(45, 90)
+    grip = chips.pinch(top, normal, 0.005, (0.0, 0.0, -1.0))
+    assert grip.xyz == chips.pinch(top, normal, 0.005).xyz
+    assert grip.jaw_yaw == pytest.approx(math.pi / 2)
+
+
+def test_an_approach_along_the_face_normal_cannot_pinch():
+    normal = _normal(45, 0)
+    assert chips.pinch((0.24, -0.05, 0.04), normal, 0.005, tuple(-v for v in normal)) is None
+
+
+def test_quaternions_are_x_y_z_w_like_the_station():
+    # From the real arm's enable reply: this quaternion's tool Z was the reported approach.
+    rotation = chips.rotation_of((-0.473, 0.7092, -0.4307, 0.2964))
+    assert rotation[:, 2] == pytest.approx((0.8278, -0.3304, -0.4533), abs=2e-3)
+    assert chips.rotation_of(chips.quaternion_of(rotation)) == pytest.approx(rotation, abs=1e-9)

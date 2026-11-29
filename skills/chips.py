@@ -29,15 +29,16 @@ import os
 from dataclasses import dataclass
 
 import cv2
-
 import numpy as np
 
 from common import gemini, jev
 from common.camera_model import nominal_lens
 from common.geometry import Lens
 from common.ctx import Ctx
-from common.motion import gripper, move_to, reachable, wrist_jpeg
-from common.poses import CARRY, HOVER_ABOVE, SLOW, SURVEY, Pose, Vec3
+from hebbian_rua.client.contract.station_api import QuaternionOrientation
+
+from common.motion import _exact, gripper, move_to, reachable, wrist_jpeg
+from common.poses import CARRY, FAST, SLOW, SURVEY, Pose, Vec3
 from common.scene_map import Food, Sighting, locate
 from common.startup import SURVEY_STEPS, views
 
@@ -52,6 +53,10 @@ BLOCKED_GAP = 0.01  # jaws that stop with a gap wider than this are on something
 FIXED_FINGER_FACE = 0.005  # the fixed finger's inner face, along the tool's +X from the tool point
 FINGER_CLEARANCE = 0.003  # gap left between the fixed finger and the chip's upper face on the way down
 MIN_TILT = math.radians(20)  # flatter chips can't be pinched from above
+MIN_ACROSS = math.sin(MIN_TILT)  # the closing line keeps at least this much of the face normal
+# Approach tilts to try, from straight down; negative leans back toward the base.
+APPROACH_TILTS = tuple(math.radians(t) for t in (0, 15, 30, 45, 60, -15, -30))
+BACK_OFF = 0.03  # the grip is approached from this far back along the approach
 PILE_RADIUS = 0.10  # chips this close to the food's point, in XY, are in its bowl (about 10 cm across)
 DISTANCE_PENALTY = 0.3  # metres of height a chip loses per metre it lies from the food's point
 ASSUMED_TILT = math.radians(45)  # real arm: the lean assumed when nothing measured it
@@ -63,7 +68,6 @@ GRIP_DEPTHS = (0.011, 0.008, 0.006)
 PINCH_OPENING = 0.26  # about 4 cm between the fingertips on the way down
 RELEASE_OPENING = 0.26
 TOP_DOWN_CEILING = 0.06  # pointing down, the jaws can't reach much higher than this over the bowl
-ABOVE_MIN = 0.015  # the descent to the grip starts at least this far above it
 RIM_ZONE = 0.03  # chips this far from the bowl's centre are near its side
 CHIP_SIDES = (0.03, 0.07)  # metres: a Dorito's side, generously
 PLANE_TOLERANCE = 0.003  # the middle lies this close to the corners' plane on one flat chip
@@ -87,8 +91,17 @@ def jaws_blocked(opening: float) -> bool:
 
 @dataclass(frozen=True)
 class Pinch:
-    xyz: Vec3  # where the tool point (at the fingertips) goes, pointing down
-    jaw_yaw: float  # turns the fixed finger toward where the chip's upper face looks
+    xyz: Vec3  # where the tool point (at the fingertips) goes
+    rotation: np.ndarray  # tool axes as columns: X toward the fixed finger, Z along the approach
+
+    @property
+    def approach(self) -> np.ndarray:
+        return self.rotation[:, 2]
+
+    @property
+    def jaw_yaw(self) -> float:
+        """Heading of the closing line, for printing: where the fixed finger points, seen from above."""
+        return math.atan2(self.rotation[1, 0], self.rotation[0, 0]) % (2 * math.pi)
 
 
 def tilt_of(normal: Vec3) -> float:
@@ -97,17 +110,58 @@ def tilt_of(normal: Vec3) -> float:
     return math.atan2(math.hypot(n[0], n[1]), abs(n[2]))
 
 
-def pinch(top: Vec3, normal: Vec3, depth: float) -> Pinch:
-    """The pointing-down pose that pinches a leaning chip `depth` below its top."""
+def approach_for(tilt: float, toward: Vec3, pan_axis=(0.0, 0.0)) -> np.ndarray:
+    """A unit approach `tilt` radians from straight down, leaning out along the arm's reach to `toward`
+    (negative leans back toward the base). The 5-joint arm can only tilt in that vertical plane."""
+    out = np.asarray(toward[:2], dtype=float) - np.asarray(pan_axis[:2], dtype=float)
+    out /= np.linalg.norm(out)
+    return np.array([math.sin(tilt) * out[0], math.sin(tilt) * out[1], -math.cos(tilt)])
+
+
+def pinch(top: Vec3, normal: Vec3, depth: float, approach=(0.0, 0.0, -1.0)) -> Pinch | None:
+    """The pose that pinches a leaning chip `depth` below its top, coming in along `approach`.
+
+    The jaws close along the face normal, less its part along the approach, with the fixed finger on
+    the upper-face side; None when that leaves too little of the normal (MIN_ACROSS) to pinch across."""
     n = np.asarray(normal, dtype=float)
+    n = n / np.linalg.norm(n)
     n = n if n[2] > 0 else -n
     tilt = tilt_of(n)
     if tilt < MIN_TILT:
         raise ValueError(f"A chip tilted {math.degrees(tilt):.0f} degrees is too flat to pinch")
-    facing = n[:2] / np.linalg.norm(n[:2])
-    along = depth / math.tan(tilt) + FINGER_CLEARANCE - FIXED_FINGER_FACE
-    xyz = (float(top[0] + facing[0] * along), float(top[1] + facing[1] * along), float(top[2] - depth))
-    return Pinch(xyz=xyz, jaw_yaw=math.atan2(facing[1], facing[0]) % (2 * math.pi))
+    a = np.asarray(approach, dtype=float)
+    a = a / np.linalg.norm(a)
+    across = n - (n @ a) * a
+    if np.linalg.norm(across) < MIN_ACROSS:
+        return None
+    x = across / np.linalg.norm(across)
+    downhill = np.array([0.0, 0.0, -1.0]) - (-n[2]) * n  # steepest descent within the chip's face
+    downhill /= np.linalg.norm(downhill)
+    on_chip = np.asarray(top, dtype=float) + downhill * (depth / math.sin(tilt))
+    xyz = on_chip + x * (FINGER_CLEARANCE - FIXED_FINGER_FACE)
+    return Pinch(xyz=tuple(float(v) for v in xyz), rotation=np.column_stack([x, np.cross(a, x), a]))
+
+
+def quaternion_of(rotation: np.ndarray) -> list[float]:
+    """A rotation matrix as the station's quaternion, ordered x, y, z, w."""
+    r = np.asarray(rotation, dtype=float)
+    w = math.sqrt(max(0.0, 1 + r[0, 0] + r[1, 1] + r[2, 2])) / 2
+    x = math.copysign(math.sqrt(max(0.0, 1 + r[0, 0] - r[1, 1] - r[2, 2])) / 2, r[2, 1] - r[1, 2])
+    y = math.copysign(math.sqrt(max(0.0, 1 - r[0, 0] + r[1, 1] - r[2, 2])) / 2, r[0, 2] - r[2, 0])
+    z = math.copysign(math.sqrt(max(0.0, 1 - r[0, 0] - r[1, 1] + r[2, 2])) / 2, r[1, 0] - r[0, 1])
+    return [x, y, z, w]
+
+
+def rotation_of(quaternion) -> np.ndarray:
+    """The station's x, y, z, w quaternion as a rotation matrix."""
+    x, y, z, w = np.asarray(quaternion, dtype=float) / np.linalg.norm(quaternion)
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
 
 
 def rank_chips(chips: list[Chip], near: Vec3) -> list[Chip]:
@@ -268,47 +322,72 @@ async def _highest_down(ctx: Ctx, xy, start: float, lowest: float, jaw_yaw: floa
     return None
 
 
-async def _above(ctx: Ctx, grip: Pinch, top: Vec3) -> Pose | None:
-    """Where the descent to the grip starts: as high as reachable, at least ABOVE_MIN over it."""
-    start = min(top[2] + HOVER_ABOVE, TOP_DOWN_CEILING)
-    return await _highest_down(ctx, grip.xyz[:2], start, grip.xyz[2] + ABOVE_MIN, grip.jaw_yaw)
+async def _move_exact(ctx: Ctx, xyz, rotation: np.ndarray, speed: float) -> bool:
+    orientation = QuaternionOrientation(quaternion=quaternion_of(rotation))
+    result = await ctx.arm.move_to_pose(list(xyz), orientation, max_joint_speed=speed)
+    return result.completed and not result.was_limited
 
 
-async def _try(ctx: Ctx, grip: Pinch, top: Vec3) -> bool:
-    """Down beside the chip and close the jaws. False if the pose is out of reach."""
+async def _reachable_exactly(ctx: Ctx, xyz, rotation: np.ndarray) -> bool:
+    orientation = QuaternionOrientation(quaternion=quaternion_of(rotation))
+    return _exact(await ctx.station.arm(ctx.arm_name).preview_pose(list(xyz), orientation)) is not None
+
+
+def _backed_off(grip: Pinch) -> tuple[float, float, float]:
+    return tuple(float(v) for v in np.asarray(grip.xyz) - BACK_OFF * grip.approach)
+
+
+async def _grip_for(ctx: Ctx, top: Vec3, normal: Vec3, depth: float, pan_axis) -> Pinch | None:
+    """The reachable pinch that closes most squarely across the chip, over APPROACH_TILTS."""
+    grips = [pinch(top, normal, depth, approach_for(tilt, top, pan_axis)) for tilt in APPROACH_TILTS]
+    grips = [g for g in grips if g is not None]
+    grips.sort(key=lambda g: -abs(float(g.rotation[:, 0] @ np.asarray(normal, dtype=float))))
+    for grip in grips:
+        if await _reachable_exactly(ctx, grip.xyz, grip.rotation) and await _reachable_exactly(ctx, _backed_off(grip), grip.rotation):
+            return grip
+    return None
+
+
+async def _try(ctx: Ctx, grip: Pinch) -> bool:
+    """In along the approach beside the chip and close the jaws. False if a move doesn't complete."""
     await gripper(ctx, PINCH_OPENING)
-    above = await _above(ctx, grip, top)
-    if above is None or not await move_to(ctx, above) or not await move_to(ctx, Pose(grip.xyz, "down", grip.jaw_yaw), speed=SLOW):
+    if not await _move_exact(ctx, _backed_off(grip), grip.rotation, FAST):
+        return False
+    if not await _move_exact(ctx, grip.xyz, grip.rotation, SLOW):
         return False
     await gripper(ctx, GRIP_OPENING)
     return True
 
 
-async def _lift(ctx: Ctx, grip: Pinch, top: Vec3) -> bool:
-    """Straight up with the wrist unchanged, so the chip doesn't swing among the others, then clear."""
-    above = await _above(ctx, grip, top)
-    if above is not None:
-        await move_to(ctx, above, speed=SLOW)
+async def _lift(ctx: Ctx, grip: Pinch) -> bool:
+    """Back out along the approach with the wrist unchanged, so the chip doesn't swing among the
+    others, then up clear of the bowl."""
+    await _move_exact(ctx, _backed_off(grip), grip.rotation, SLOW)
     return await move_to(ctx, (grip.xyz[0], grip.xyz[1], LIFT_HEIGHT), speed=SLOW)
 
 
 async def pick(ctx: Ctx, food: Food) -> bool:
+    pan_axis = (await ctx.station.arm(ctx.arm_name).state()).shoulder_pan_axis_position_meters or (0.0, 0.0)
     attempts = 0
     for top, normal in await _candidates(ctx, food):
         for depth in GRIP_DEPTHS:
-            grip = pinch(top, normal, depth)
+            grip = await _grip_for(ctx, top, normal, depth, pan_axis)
+            if grip is None:
+                print(f"chips: top {np.round(top, 3)}: no reachable approach at {depth * 1000:.0f} mm down")
+                continue
             before = {n: c[0] for n, c in _sim_chips().items()} if _in_sim(ctx) else {}
-            print(f"chips: top {np.round(top, 3)}, yaw {math.degrees(grip.jaw_yaw):.0f}, {depth * 1000:.0f} mm down")
-            if not await _try(ctx, grip, top):
-                break  # this chip's facing is out of reach; try the next chip
+            tilt = math.degrees(math.acos(-grip.approach[2]))
+            print(f"chips: top {np.round(top, 3)}, approach {tilt:.0f} deg from down, yaw {math.degrees(grip.jaw_yaw):.0f}, {depth * 1000:.0f} mm down")
+            if not await _try(ctx, grip):
+                break
             opening = (await ctx.station.arm(ctx.arm_name).state()).gripper_opening
             if jaws_blocked(opening):
                 print(f"chips: jaws stopped at {opening:.3f}, on something solid; shallower")
                 await gripper(ctx, PINCH_OPENING)
-                await _lift(ctx, grip, top)
+                await _lift(ctx, grip)
                 continue
             attempts += 1
-            if await _lift(ctx, grip, top) and await _held(ctx, before):
+            if await _lift(ctx, grip) and await _held(ctx, before):
                 return await move_to(ctx, CARRY, speed=SLOW)
             if attempts >= MAX_ATTEMPTS:
                 await move_to(ctx, SURVEY)
