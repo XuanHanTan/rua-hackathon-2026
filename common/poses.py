@@ -48,6 +48,10 @@ SAFETY_BOX = 0.08
 SETTLE_SECONDS = 0.3
 REST_HEIGHT = 0.05  # jaws lower than this after enabling means the arm is still in its rest pose
 
+# The venue table is 2 cm below RUA's Z = 0: the arm base stands on 2 cm blocks (real/start.sh moves the
+# table guard down to match). Food on the table sits from here up.
+TABLE_Z = -0.02
+
 HOVER_ABOVE = 0.04  # above the food's top, within the arm's top-down reach
 
 PLATE_TOP = 0.012

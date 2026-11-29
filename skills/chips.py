@@ -38,7 +38,7 @@ from common.ctx import Ctx
 from hebbian_rua.client.contract.station_api import QuaternionOrientation
 
 from common.motion import _exact, gripper, move_to, reachable, wrist_jpeg
-from common.poses import CARRY, FAST, SLOW, SURVEY, Pose, Vec3
+from common.poses import CARRY, FAST, SLOW, SURVEY, TABLE_Z, Pose, Vec3
 from common.scene_map import Food
 
 
@@ -67,7 +67,7 @@ SCOOP_CLEARANCE = 0.002  # the fixed finger's face passes this far under the edg
 SCOOP_DEPTH = 0.012  # the fingertips go this far past the edge
 SCOOP_BACK_OFF = 0.04  # the scoop starts this far back along its approach
 SCOOP_OPENING = 0.30  # the moving finger clears the chip on the way in
-SCOOP_EDGE_HEIGHT = 0.005  # aim height of a chip edge: the hand-guided grasps closed at -0.3 to -1.3 cm
+SCOOP_EDGE_HEIGHT = TABLE_Z + 0.02  # aim 2 cm above the table: about the top of food on the plate
 ALIGN_STEPS = 5  # looks at the scoop's start before going in
 MAX_NUDGE = 0.02  # largest correction per look, in metres
 NUDGE_GAIN = 0.7  # move this share of the measured offset, so the aim converges without overshooting
@@ -558,7 +558,9 @@ async def _scoop_pick(ctx: Ctx, food: Food, pan_axis) -> bool:
     if not catches:
         print("chips: Gemini doesn't think it will catch a chip; not going in")
         return False
-    deeper = tuple(float(v) for v in np.asarray(grip.xyz) + CATCH_EXTRA * grip.approach)
+    forward = np.array([grip.approach[0], grip.approach[1], 0.0])
+    forward /= np.linalg.norm(forward)  # forward along the reach only: down is the table
+    deeper = tuple(float(v) for v in np.asarray(grip.xyz) + CATCH_EXTRA * forward)
     target = deeper if await _reachable_exactly(ctx, deeper, grip.rotation) else grip.xyz
     await gripper(ctx, SCOOP_OPENING)
     await _move_exact(ctx, target, grip.rotation, SLOW)  # may stop short against the heap; close anyway

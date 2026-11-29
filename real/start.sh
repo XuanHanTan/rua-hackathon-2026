@@ -14,5 +14,19 @@ if curl -sf -o /dev/null http://127.0.0.1:8792/state; then
 fi
 
 uv sync --locked --quiet
-exec uv run --locked rua serve --profile auto --local-only-no-remote-cameras \
+
+# The venue arm's base stands on 2 cm blocks, so the table is below RUA's Z = 0 (the surface under the
+# base). Serve RUA's own profiles with the table guard moved down to the real table, so the jaws can
+# reach food on it. Set TABLE_BELOW_BASE_M=0 for an arm standing on the table.
+table_below="${TABLE_BELOW_BASE_M:-0.02}"
+rua_share="$(uv run --locked python -c 'import sys; print(sys.prefix)')/share/hebbian-rua"
+profiles="$(mktemp -d)"
+cp -R "$rua_share/profiles" "$profiles/profiles"
+ln -s "$rua_share/robots" "$profiles/robots"
+sed -i.orig "s/^surface_height_meters = 0.0$/surface_height_meters = -$table_below/" "$profiles/profiles/so101-common.toml"
+grep -q "^surface_height_meters = -$table_below$" "$profiles/profiles/so101-common.toml" \
+  || { echo "Could not set the table height in RUA's profile; check so101-common.toml." >&2; exit 1; }
+echo "Table guard at $table_below m below the arm base."
+
+exec uv run --locked rua serve --profile auto --profile-directory "$profiles/profiles" --local-only-no-remote-cameras \
   --work-directory "${HEBBIAN_STATION_DIR:-/tmp/hebbian-station}" "$@"
