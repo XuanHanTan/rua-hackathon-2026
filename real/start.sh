@@ -15,10 +15,11 @@ fi
 
 uv sync --locked --quiet
 
-# The venue arm's base stands on 2 cm blocks, so the table is below RUA's Z = 0 (the surface under the
-# base). Serve RUA's own profiles with the table guard moved down to the real table, so the jaws can
-# reach food on it. Set TABLE_BELOW_BASE_M=0 for an arm standing on the table.
-table_below="${TABLE_BELOW_BASE_M:-0.02}"
+# The venue arm's base stands on 2 cm blocks, and on the arm the jaws still stopped about 3 cm above
+# the food, so in the arm's model the table is 5 cm below RUA's Z = 0 (the surface under the base).
+# Serve RUA's own profiles with the table guard moved down to it, so the jaws can reach food on it.
+# Set TABLE_BELOW_BASE_M=0 for an arm standing on the table.
+table_below="${TABLE_BELOW_BASE_M:-0.05}"
 rua_share="$(uv run --locked python -c 'import sys; print(sys.prefix)')/share/hebbian-rua"
 profiles="$(mktemp -d)"
 cp -R "$rua_share/profiles" "$profiles/profiles"
