@@ -20,7 +20,7 @@ KINDS = {**KIND_OF_LABEL, "tongs": "tongs"}
 
 DETECT_PROMPT = """This photo is from a camera on a robot arm's gripper, looking down at a table.
 On the table: a plate of fruit (green grapes, orange melon cubes), a cup of upright fries,
-a bowl of chips (Doritos) and a pair of tongs. The gripper's own black fingers may be in view; ignore them.
+a bowl of chips (Doritos) and a pair of tongs. The gripper's own two fingers may be in view at the bottom; ignore them.
 
 Point at every separate food item you can see, and at the tongs if they are visible.
 Labels: "grape", "melon_cube", "fry", "chip", "tongs".
