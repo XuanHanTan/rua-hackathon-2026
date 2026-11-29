@@ -71,6 +71,7 @@ SCOOP_EDGE_HEIGHT = 0.005  # aim height of a chip edge: the hand-guided grasps c
 ALIGN_STEPS = 5  # looks at the scoop's start before going in
 MAX_NUDGE = 0.02  # largest correction per look, in metres
 NUDGE_GAIN = 0.7  # move this share of the measured offset, so the aim converges without overshooting
+MAX_GEMINI_NUDGE = 0.03  # largest sideways move Gemini's own estimate may ask for per look
 CATCH_EXTRA = 0.02  # once Gemini says it will catch, the fingers go this much further in
 SCOOP_FORWARD = 0.0  # the first aim is this far beyond the food's point along the reach
 PILE_RADIUS = 0.10  # chips this close to the food's point, in XY, are in its bowl (about 10 cm across)
@@ -525,11 +526,16 @@ async def _line_up(ctx: Ctx, edge, pan_axis, label: str = "chip") -> tuple[Pinch
         if verdict["will_catch"]:
             return grip, start, True  # Gemini sees the actual alignment; trust it
         turn = food_turn(verdict["ends"], roll) if verdict["ends"] else 0.0
-        if verdict["tip"] is None or verdict["edge"] is None:
+        side = sideways_of(edge, pan_axis)
+        if verdict["move_left_cm"] is not None:
+            # Gemini's own estimate; "left in the photo" is the camera's -x, taken across the reach.
+            toward = -float(frame.rotation[:, 0] @ side)
+            move = math.copysign(min(abs(verdict["move_left_cm"]) / 100, MAX_GEMINI_NUDGE), verdict["move_left_cm"]) * math.copysign(1.0, toward) * side
+        elif verdict["tip"] is not None and verdict["edge"] is not None:
+            depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
+            move = NUDGE_GAIN * nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, side)
+        else:
             break
-        depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
-        move = nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, sideways_of(edge, pan_axis))
-        move = NUDGE_GAIN * move
         moved = tuple(float(v) for v in np.asarray(edge) + move)
         wanted = roll + (turn if abs(turn) >= TURN_THRESHOLD else 0.0)
         found = await _scoop_for(ctx, moved, pan_axis, wanted)
