@@ -16,8 +16,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-# Ensure tests run offline even when hebbian_rua isn't installed on Windows.
-if "hebbian_rua" not in sys.modules:
+# Ensure tests run offline even when hebbian_rua/mujoco/dotenv aren't installed (e.g. native Windows).
+try:
+    import hebbian_rua  # type: ignore[import-not-found]  # noqa: F401
+except Exception:
     class _Dummy:
         def __init__(self, *a, **kw):
             pass
@@ -51,9 +53,14 @@ if "hebbian_rua" not in sys.modules:
     sys.modules["hebbian_rua.client.contract.station_api"] = _fake_api
     sys.modules["hebbian_rua.client.station_client"] = _fake_sc
 
-if "mujoco" not in sys.modules:
+try:
+    import mujoco  # noqa: F401
+except Exception:
     sys.modules["mujoco"] = SimpleNamespace(MjModel=object, MjData=object, MjSpec=object)
-if "dotenv" not in sys.modules:
+
+try:
+    import dotenv  # noqa: F401
+except Exception:
     sys.modules["dotenv"] = SimpleNamespace(load_dotenv=lambda *a, **kw: None)
 
 from common import poses  # noqa: E402
