@@ -1,6 +1,6 @@
 """Check startup self-calibration and the scan against the sim's exact positions.
 
-    uv run python -m tools.check_scan
+    uv run python -m tools.check_scan       # with sim/start.sh --rice, the rice is checked too
 
 Runs common.startup.calibrate and common.scene_map.scan with colour detectors standing in for
 Gemini and MediaPipe, then compares every food, the tongs and the mouth with sim/truth.py.
@@ -24,7 +24,7 @@ from tools.sim_detect import detect_food, find_mouth
 # Allowed error in metres. The scan reports a point on each item between its centre and its top
 # (a sphere triangulates near its centre, a cube near its top), so the error is the distance to that
 # centre-to-top segment.
-TOLERANCE = {"grape": 0.010, "melon_cube": 0.010, "fry": 0.015, "chip": 0.015, "tongs": 0.030, "mouth": 0.015}
+TOLERANCE = {"grape": 0.010, "melon_cube": 0.010, "fry": 0.015, "chip": 0.015, "rice": 0.015, "tongs": 0.030, "mouth": 0.015}
 # The colour detector sees the overlapping chips as one pile, so they are compared with the pile's
 # centre, in X and Y only. A fry is compared with the segment from its centre to its tip.
 PILES = {"chip"}
@@ -87,7 +87,7 @@ async def run() -> int:
         print("Scanning...")
         scene = await scan(ctx, calibration, detect_food)
         assumed = set(scene.survey["height_assumed_for"])
-        for label in ("grape", "melon_cube", "fry", "chip"):
+        for label in ("grape", "melon_cube", "fry", "chip", *(("rice",) if truth.has_rice() else ())):
             found = [food for food in scene.foods if food.label == label]
             checks.report(f"{label} found", bool(found), f"{len(found)} seen, {len(truth.food_xyz(label))} in the scene")
             for food in found:

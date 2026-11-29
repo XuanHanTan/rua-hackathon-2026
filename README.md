@@ -1,6 +1,6 @@
 # Feeding robot
 
-An SO-101 arm that feeds a person fruit, fries and chips. Gemini 4 decides what to offer, Jev makes the quick yes/no calls, and the RUA SDK moves the arm. Read the spec first: [docs/feeding-robot-spec.md](docs/feeding-robot-spec.md).
+An SO-101 arm that feeds a person fruit, fries, chips and rice. Gemini 4 decides what to offer, Jev makes the quick yes/no calls, and the RUA SDK moves the arm. Read the spec first: [docs/feeding-robot-spec.md](docs/feeding-robot-spec.md).
 
 ## Setup (once)
 
@@ -30,10 +30,22 @@ To see what the wrist camera sees:
 cd sim && uv run hebbian-rua camera snapshot sim_wrist --out wrist.jpg
 ```
 
+## Rice
+
+A spoon is taped to the outside of the gripper's fixed finger (the one that doesn't move when it opens), tilted toward the fingers with the eating side facing them, on a block that holds it out from the finger. `sim/spoon.py` holds the mount (`MOUNT`), and the sim, the arm maths and `tools/spoon_lab.py` all use it. Because RUA aims the jaws, the rice part solves joints for the spoon itself (`skills/spoon_ik.py`) and keeps it level from the moment rice is on it.
+
+```sh
+sim/start.sh --rice --viewer                         # spoon on the finger, a bowl of rice
+uv run python -m tools.try_part rice --mouth         # scoop, then up to the sim's mouth and back
+uv run python -m tools.try_part rice --xyz 0.27 0.14 0.035   # real arm: the rice's top, tape-measured
+```
+
+On the real arm, Gemini picks the scoop spot from the hover and Jev checks the spoon ("rice on the spoon?", then "spoon empty?"). In the sim, the exact rice position and a grain count stand in for them (`RICE_USE_GEMINI=1` asks Gemini anyway). `feed` and the offer menu use the rice part's `hover`, `carry_to` and `eaten` hooks when a part has them.
+
 ## Try your part
 
 ```sh
-uv run python -m tools.try_part fruit       # also fries, chips, feed
+uv run python -m tools.try_part fruit       # also fries, chips, rice, feed
 uv run python -m tools.try_part fruit --label melon_cube
 uv run python -m tools.try_part chips --xyz 0.24 -0.05 0.01   # real arm: a tape-measured position
 uv run pytest
@@ -83,6 +95,7 @@ The first move out of the rest pose is slow on purpose. The venue arm's calibrat
 | Fries | `skills/fries.py` |
 | Fruits | `skills/fruit.py` |
 | Chips | `skills/chips.py` |
+| Rice | `skills/rice.py`, `skills/spoon_ik.py`, `sim/spoon.py`, `sim/rice.py` |
 | Shared (announce changes) | `common/`, `sim/`, `tools/`, `real/`, `arms/` |
 
 Parts never import each other. In the sim, use `sim.truth` (`food_xyz`, `face_xyz`, `mouth_open`, `bite_count`) or `common.scene_map.from_sim_truth()` until the camera code lands. Use `common.motion` for every move, so reach is checked before the arm moves. Once a part needs real positions, run `common.startup.calibrate` then `common.scene_map.scan` with a detector (see `tools/check_scan.py` for how they fit together).

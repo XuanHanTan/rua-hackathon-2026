@@ -12,6 +12,7 @@ ORANGE = ((8, 150, 120), (17, 255, 255))  # melon cube sides; their lit tops loo
 YELLOW = ((18, 130, 60), (32, 255, 255))
 CUP_RED = (((0, 150, 80), (6, 255, 255)), ((170, 150, 80), (180, 255, 255)))
 BOWL_BLUE = ((100, 120, 130), (125, 255, 255))  # brighter than the dark blue sky
+RICE_BOWL_PURPLE = ((128, 80, 60), (158, 255, 255))
 LIPS = ((165, 120, 60), (180, 255, 255))
 WHITE_GREY = ((0, 0, 120), (180, 45, 255))  # the plate and the tongs
 MIN_AREA = 25
@@ -68,6 +69,9 @@ def detect_food(image: np.ndarray) -> list[Sighting]:
         elif cv2.countNonZero(blob & orange) >= 15:
             sightings.append(Sighting("melon_cube", "fruit", centre))
     pale = _mask(hsv, WHITE_GREY)
+    rice_bowl = _container(_mask(hsv, RICE_BOWL_PURPLE))
+    if rice_bowl is not None:
+        sightings.append(Sighting("rice", "rice", _rice_centre(pale, rice_bowl)))
     plate = _container(pale)
     tongs = [
         c
@@ -77,6 +81,14 @@ def detect_food(image: np.ndarray) -> list[Sighting]:
     if tongs:
         sightings.append(Sighting("tongs", "tongs", _centre(max(tongs, key=cv2.contourArea))))
     return sightings
+
+
+def _rice_centre(pale: np.ndarray, bowl) -> tuple[float, float]:
+    """The middle of the white rice inside the purple bowl's rim, or the rim's middle."""
+    inside = np.zeros(pale.shape, np.uint8)
+    cv2.circle(inside, (round(bowl[0][1]), round(bowl[0][0])), round(0.9 * bowl[1]), 255, cv2.FILLED)
+    rice = cv2.moments(pale & inside, binaryImage=True)
+    return (rice["m01"] / rice["m00"], rice["m10"] / rice["m00"]) if rice["m00"] >= MIN_AREA else bowl[0]
 
 
 def find_mouth(image: np.ndarray) -> tuple[float, float] | None:

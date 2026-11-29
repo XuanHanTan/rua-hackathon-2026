@@ -51,4 +51,4 @@ PLATE_TOP = 0.012
 CUP_RIM = 0.035
 BOWL_RIM = 0.025
 # Fallback height of each kind's top when the scan can't measure it.
-DEFAULT_HEIGHT = {"fruit": 0.030, "fry": 0.069, "chip": 0.025, "tongs": 0.026}
+DEFAULT_HEIGHT = {"fruit": 0.030, "fry": 0.069, "chip": 0.025, "tongs": 0.026, "rice": 0.025}

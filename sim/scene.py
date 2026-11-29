@@ -1,6 +1,8 @@
 import math
 
 import numpy as np
+import rice
+import spoon
 from arm_config import ArmConfig
 from mujoco_runtime import mujoco
 from settings import MujocoSettings
@@ -100,13 +102,28 @@ def compile_scene(
             config.upper_limits,
         )
         apply_gripper_stops(arm_spec)
+        if settings.rice:
+            gripper_body = arm_spec.body(spoon.GRIPPER_BODY)
+            before = len(gripper_body.geoms)
+            spoon.add_spoon(gripper_body)
+            for geom in gripper_body.geoms[before:]:
+                if geom.name:
+                    # The spoon touches only the rice, so the rest pose (fingers near the table) can't wedge it in.
+                    geom.contype, geom.conaffinity = rice.SPOON_ONLY, rice.SPOON_ONLY
+                else:
+                    # The spacer block, dark so the colour detectors don't take it for food.
+                    geom.rgba = rice.SPACER_GREY
         frame.attach_body(arm_spec.worldbody.first_body(), scene_name(arm, ""), "")
+    if settings.rice:
+        rice.add_rice(spec)
     model = spec.compile()
     model.opt.timestep = settings.timestep_seconds
     model.opt.integrator = {
         "euler": mujoco.mjtIntegrator.mjINT_EULER,
         "implicitfast": mujoco.mjtIntegrator.mjINT_IMPLICITFAST,
     }[settings.integrator]
+    if settings.rice:
+        rice.use_rice_solver(model)
     return model
 
 
@@ -192,5 +209,7 @@ def build_scene(
                 model.joint(scene_name(arm, settings.gripper_joint)).qposadr[0]
             )
             data.ctrl[gripper] = data.qpos[address]
+    if settings.rice:
+        rice.place_grains(model, data, rice.settled_grains())
     mujoco.mj_forward(model, data)
     return model, data

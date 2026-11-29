@@ -3,6 +3,9 @@ import os
 import time
 from pathlib import Path
 
+import numpy as np
+import rice
+import spoon
 from mujoco_runtime import mujoco
 
 # Bodies whose positions the client reads through sim/truth.py, by name prefix.
@@ -32,6 +35,10 @@ class TruthWriter:
             if model.body(i).name.startswith(TRACKED_PREFIXES)
         }
         self.mouth_site = model.site("mouth").id
+        self.grains = rice.grain_ids(model)
+        grippers = [i for i in range(model.nbody) if model.body(i).name.endswith(spoon.GRIPPER_BODY)]
+        self.gripper = grippers[0] if grippers else None
+        self.spoon = spoon.spoon_frame()
         self.mouth_open = False
         self.bite_count = 0
         self._last_write = 0.0
@@ -75,6 +82,30 @@ class TruthWriter:
             "mouth_open": self.mouth_open,
             "bite_count": self.bite_count,
         }
+        if self.grains:
+            state["rice"] = self.rice_summary()
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(state))
         os.replace(temporary, self.path)
+
+    def rice_summary(self) -> dict:
+        """The pile's top over the bowl's middle, and how many grains are in the spoon or spilled."""
+        grains = self.data.xpos[self.grains]
+        centre = np.array(rice.RICE_BOWL_XY)
+        radial = np.hypot(*(grains[:, :2] - centre).T)
+        middle = grains[radial < 0.02] if (radial < 0.02).sum() >= 5 else grains
+        top = float(np.percentile(middle[:, 2], 90)) + rice.GRAIN_RADIUS
+        position = self.data.xpos[self.gripper]
+        rotation = self.data.xmat[self.gripper].reshape(3, 3)
+        relative = grains - (position + rotation @ self.spoon.centre)
+        along = relative @ (rotation @ self.spoon.along)
+        across = relative @ (rotation @ self.spoon.across)
+        up = relative @ (rotation @ self.spoon.normal)
+        inside = (along / (spoon.BOWL_HALF_LENGTH + rice.GRAIN_RADIUS)) ** 2 + (across / (spoon.BOWL_HALF_WIDTH + rice.GRAIN_RADIUS)) ** 2 <= 1
+        in_spoon = inside & (up > -spoon.BOWL_DEPTH - 2 * rice.GRAIN_RADIUS) & (up < 0.015)
+        return {
+            "surface": [round(float(v), 5) for v in (*centre, top)],
+            "in_spoon": int(in_spoon.sum()),
+            "spilled": int((radial > rice.RICE_BOWL_RADIUS + 0.004).sum()),
+            "count": len(self.grains),
+        }

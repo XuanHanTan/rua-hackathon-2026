@@ -21,3 +21,5 @@ class MujocoSettings(BaseModel):
     integrator: Literal["euler", "implicitfast"] = "implicitfast"
     # The arm model's gripper joint and actuator, used when the profile has a gripper.
     gripper_joint: str = "gripper"
+    # A spoon on the fixed finger and a bowl of rice (sim/start.sh --rice).
+    rice: bool = False

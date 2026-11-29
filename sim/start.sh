@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # Start the RUA station and the MuJoCo feeding table. Ctrl-C stops both.
-# Usage: sim/start.sh [--viewer]   (--viewer opens a live MuJoCo window: space = mouth open/closed, B = bite)
+# Usage: sim/start.sh [--viewer] [--rice]   (--viewer opens a live MuJoCo window: space = mouth open/closed, B = bite;
+#        --rice tapes a spoon to the fixed finger and adds a bowl of rice)
 set -euo pipefail
 cd "$(dirname "$0")"
 station_dir="${HEBBIAN_SIM_DIR:-/tmp/hebbian-station}"
 state_file="$station_dir/sim_state.json"
+viewer=""
+extra=()
+for arg in "$@"; do
+  case "$arg" in
+    --viewer) viewer=1 ;;
+    --rice) extra+=(--rice) ;;
+    *) echo "Unknown option $arg. Usage: sim/start.sh [--viewer] [--rice]" >&2; exit 1 ;;
+  esac
+done
 
 if curl -sf -o /dev/null http://127.0.0.1:8792/state; then
   echo "A station is already running on port 8792. Stop it (Ctrl-C in its terminal) first." >&2
@@ -25,12 +35,12 @@ until curl -sf -o /dev/null http://127.0.0.1:8792/state; do
   sleep 1
 done
 
-if [[ "${1:-}" == "--viewer" ]]; then
+if [[ -n "$viewer" ]]; then
   # mjpython needs the shared libpython, which uv's Python keeps in its LIBDIR.
   libdir="$(uv run --locked python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
-  DYLD_LIBRARY_PATH="$libdir" uv run --locked mjpython run.py --socket-directory "$station_dir" --viewer &
+  DYLD_LIBRARY_PATH="$libdir" uv run --locked mjpython run.py --socket-directory "$station_dir" --viewer ${extra[@]+"${extra[@]}"} &
 else
-  uv run --locked python run.py --socket-directory "$station_dir" &
+  uv run --locked python run.py --socket-directory "$station_dir" ${extra[@]+"${extra[@]}"} &
 fi
 sim=$!
 

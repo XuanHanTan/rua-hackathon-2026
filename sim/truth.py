@@ -10,7 +10,7 @@ from pathlib import Path
 
 Vec3 = tuple[float, float, float]
 
-LABELS = ("grape", "melon_cube", "fry", "chip", "tongs")
+LABELS = ("grape", "melon_cube", "fry", "chip", "tongs", "rice")
 # Half the height of each item in sim/food_scene.xml, from its centre to its top.
 HALF_HEIGHT = {"grape": 0.009, "melon_cube": 0.009, "fry": 0.0325, "chip": 0.0015, "tongs": 0.003}
 # A chip is a Dorito: a flat equilateral triangle (the "dorito" mesh in sim/food_scene.xml), corners
@@ -43,9 +43,14 @@ def label_of(body_name: str) -> str:
 
 
 def food_xyz(label: str) -> list[Vec3]:
-    """Centre of every body with this label, e.g. food_xyz("grape"), sorted by body name."""
+    """Centre of every body with this label, e.g. food_xyz("grape"), sorted by body name.
+
+    Rice (sim/start.sh --rice) is one item, the pile's top over the bowl's middle; none without --rice.
+    """
     if label not in LABELS:
         raise ValueError(f"Unknown label {label!r}; choose from {LABELS}")
+    if label == "rice":
+        return _rice_top()
     return [xyz for name, xyz in sorted(bodies().items()) if label_of(name) == label]
 
 
@@ -70,6 +75,8 @@ def _chip_top(centre: Vec3, rotation: list[float] | None) -> Vec3:
 def top_xyz(label: str) -> list[Vec3]:
     """Top of every body with this label, sorted by body name: its centre plus half its height, or
     for a chip its highest corner."""
+    if label == "rice":
+        return _rice_top()
     state = read_state()
     tops = []
     for name, centre in sorted(state["bodies"].items()):
@@ -98,3 +105,39 @@ def mouth_open() -> bool:
 def bite_count() -> int:
     """Goes up by one each time B is pressed in the live sim window."""
     return int(read_state()["bite_count"])
+
+
+def _rice() -> dict | None:
+    return read_state().get("rice")
+
+
+def _rice_top() -> list[Vec3]:
+    rice = _rice()
+    return [tuple(rice["surface"])] if rice else []
+
+
+def has_rice() -> bool:
+    """True when the sim was started with --rice (a spoon on the fixed finger and a bowl of rice)."""
+    return _rice() is not None
+
+
+def _require_rice() -> dict:
+    rice = _rice()
+    if rice is None:
+        raise RuntimeError("The sim has no rice. Start it with sim/start.sh --rice.")
+    return rice
+
+
+def rice_surface() -> Vec3:
+    """The rice pile's top over the bowl's middle."""
+    return tuple(_require_rice()["surface"])
+
+
+def grains_in_spoon() -> int:
+    """Rice grains (clumps) sitting in the spoon's bowl right now."""
+    return int(_require_rice()["in_spoon"])
+
+
+def grains_spilled() -> int:
+    """Rice grains that have left the bowl, on the table or anywhere else."""
+    return int(_require_rice()["spilled"])

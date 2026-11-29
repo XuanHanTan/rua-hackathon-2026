@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from common.geometry import Lens
     from common.startup import Calibration
 
-KIND_OF_LABEL = {"grape": "fruit", "melon_cube": "fruit", "fry": "fry", "chip": "chip"}
+KIND_OF_LABEL = {"grape": "fruit", "melon_cube": "fruit", "fry": "fry", "chip": "chip", "rice": "rice"}
 PATCH_HALF = 12  # template half-size in pixels
 SEARCH_RADIUS = 40  # how far from its predicted spot a match may be, in pixels
 MIN_MATCH_SCORE = 0.6
@@ -29,7 +29,7 @@ MAX_RESIDUAL = 0.005  # metres between the triangulated rays
 class Food:
     id: int
     label: str
-    kind: str  # "fruit", "fry" or "chip"
+    kind: str  # "fruit", "fry", "chip" or "rice"
     xyz: Vec3  # a point on the item between its centre and its top, as the camera measures it
     pixel: tuple[int, int] | None = None  # [y, x] in the survey image, when it came from a scan
 
@@ -83,7 +83,7 @@ class Sighting:
     """Something a detector (Gemini, or a colour detector in the sim) saw in an image."""
 
     label: str
-    kind: str  # "fruit", "fry", "chip" or "tongs"
+    kind: str  # "fruit", "fry", "chip", "rice" or "tongs"
     pixel: tuple[float, float]  # (y, x) in the image
 
 

@@ -36,13 +36,15 @@ def main(
     *,
     timestep_seconds: float | None = None,
     viewer: bool = False,
+    rice: bool = False,
 ) -> None:
-    """Run the plant. Pass --viewer under mjpython for a live window (space: mouth, B: bite)."""
+    """Run the plant. Pass --viewer under mjpython for a live window (space: mouth, B: bite).
+    --rice adds the spoon on the fixed finger and a bowl of rice."""
     configs = load_station_arms(socket_directory)
     settings = (
-        MujocoSettings()
+        MujocoSettings(rice=rice)
         if timestep_seconds is None
-        else MujocoSettings(timestep_seconds=timestep_seconds)
+        else MujocoSettings(timestep_seconds=timestep_seconds, rice=rice)
     )
     model, data = build_scene(configs, settings)
     renderer: mujoco.Renderer | None = None

@@ -242,6 +242,16 @@ Builds: `skills/chips.py`. Take the tongs from the stand, grip a chip from the b
 
 Done when the chip arrives unbroken and the tongs always end up back in the stand.
 
+### 5. Rice
+
+Builds: `skills/rice.py`, `skills/spoon_ik.py`, `sim/spoon.py`, `sim/rice.py`. A spoon is taped to the outside of the fixed finger, tilted toward the fingers on a block (`sim/spoon.MOUNT`, chosen with `tools/spoon_lab.py`). RUA aims the jaws, so the part solves joints for the spoon on the arm model and sends them with `move_to_joints`. A level spoon can't come within about 18 cm of the arm's base, so the rice bowl sits at least 20 cm out.
+
+`pick` hovers tip-down over the near side of the pile, Gemini points where the rice is deepest, then it digs in, drags outward while levelling, and lifts. Jev answers "rice on the spoon?". On no it scoops again a little to the side, up to three times. From then on every move keeps the spoon level. `release` and `stow` do nothing.
+
+Hooks used by `feed` and the offer menu when a part has them: `hover(ctx, food)`, `carry_to(ctx, xyz, speed=...)` for every move after the pick (the spoon's bowl goes to xyz, level, up to 4 cm lower or 3 cm further out when it can't be level exactly there), and `eaten(ctx)` (Jev "spoon empty?") instead of "bitten?".
+
+Done when a spoonful reaches the mouth level and unspilled on the real arm.
+
 ## Timeline
 
 | Time | Milestone |

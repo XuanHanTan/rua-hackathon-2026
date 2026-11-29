@@ -117,3 +117,33 @@ def test_scene_map_from_truth(sim_dir):
 def test_scene_map_json_round_trip(sim_dir):
     scene = from_sim_truth()
     assert SceneMap.from_json(scene.to_json()) == scene
+
+
+RICE = {"surface": [0.27, 0.14, 0.026], "in_spoon": 7, "spilled": 1, "count": 200}
+
+
+@pytest.fixture
+def rice_sim(sim_dir):
+    (sim_dir / "sim_state.json").write_text(json.dumps({**STATE, "rice": RICE, "time": time.time()}))
+    return sim_dir
+
+
+def test_rice_is_one_item_at_the_pile_top(rice_sim):
+    assert truth.has_rice()
+    assert truth.food_xyz("rice") == [(0.27, 0.14, 0.026)]
+    assert truth.top_xyz("rice") == [(0.27, 0.14, 0.026)]
+    assert truth.rice_surface() == (0.27, 0.14, 0.026)
+    assert truth.grains_in_spoon() == 7
+    assert truth.grains_spilled() == 1
+
+
+def test_no_rice_without_the_rice_option(sim_dir):
+    assert not truth.has_rice()
+    assert truth.food_xyz("rice") == []
+    with pytest.raises(RuntimeError, match="--rice"):
+        truth.grains_in_spoon()
+
+
+def test_scene_map_from_truth_includes_rice_only_when_present(sim_dir, rice_sim):
+    rice = [f for f in from_sim_truth().foods if f.kind == "rice"]
+    assert [(f.label, f.xyz) for f in rice] == [("rice", (0.27, 0.14, 0.026))]
