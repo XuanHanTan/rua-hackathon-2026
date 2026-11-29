@@ -17,10 +17,10 @@ WRIST_CAMERA_POSITION = (0.0, 0.0, 0.016)
 WRIST_CAMERA_QUATERNION = (0.0, 1.0, 0.0, 0.0)
 WRIST_CAMERA_FIELD_OF_VIEW_DEGREES = 75.0
 
-# The venue arm's jaw travel (arms/5CBC432354/setup.toml), narrower than the model's -0.17 to 1.75 rad.
-# The moving finger swings about 90 degrees from closed to fully open, as on the hardware.
+# The venue arm's jaw travel (arms/5CBC432354/setup.toml), which opens past the model's 1.75 rad limit.
+# The moving finger swings about 119 degrees from closed to fully open, as on the hardware.
 GRIPPER_JOINT = "gripper"
-GRIPPER_RANGE_RADIANS = (-0.142525731030399, 1.4359404997039258)
+GRIPPER_RANGE_RADIANS = (-0.12411796157577137, 1.94829008285773)
 
 
 # Keep simulated saturation below the trip threshold, including float32 rounding.
