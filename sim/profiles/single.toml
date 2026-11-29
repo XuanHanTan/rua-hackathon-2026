@@ -1,8 +1,8 @@
 extends = ["so101-sim-only-no-real-arm", "so101-soft-gripper-camera-assembly"]
 name = "so101-mujoco"
 
-# The venue arm's jaw (arms/5CBC432354/setup.toml): one fixed finger, the other swings about 90 degrees.
+# The venue arm's jaw (arms/5CBC432354/setup.toml): one fixed finger, the other swings about 119 degrees.
 # Using its endpoints here makes set_gripper(fraction) mean the same jaw angle in the sim and on the arm.
 [gripper]
-closed_position_radians = -0.142525731030399
-open_position_radians = 1.4359404997039258
+closed_position_radians = -0.12411796157577137
+open_position_radians = 1.94829008285773
