@@ -4,6 +4,7 @@
     uv run python -m tools.try_part fruit --label grape
     uv run python -m tools.try_part fries --xyz 0.15 -0.07 0.04   # real arm: a tape-measured position
     uv run python -m tools.try_part chips --scan          # calibrate, Gemini scan, then the highest one found
+    uv run python -m tools.try_part chips --label fry --xyz 0.35 -0.02 0 --feed   # pick, then feed it to you
     uv run python -m tools.try_part feed                  # feed with an empty gripper
 
 Food parts run HOME -> HOVER -> pick -> CARRY -> AIR -> release -> stow -> HOME.
@@ -66,14 +67,29 @@ async def hover(ctx: Ctx, report: Report, food: Food) -> None:
         await report.move("HOVER (solver's angle)", move_to(ctx, above))
 
 
-async def try_food(ctx: Ctx, report: Report, part: str, food: Food) -> None:
+async def try_food(ctx: Ctx, report: Report, part: str, food: Food, webcam: int | None = None) -> None:
     skill = importlib.import_module(f"skills.{part}")
     print(f"Trying skills.{part} on {food.label} at {food.xyz}")
     await report.move("open gripper", gripper(ctx, 1.0))
     await report.move("HOME", move_to(ctx, poses.HOME))
     await hover(ctx, report, food)
-    await report.part(f"skills.{part}.pick", skill.pick(ctx, food))
+    picked = await report.part(f"skills.{part}.pick", skill.pick(ctx, food))
     await report.move("CARRY", move_to(ctx, poses.CARRY))
+    if webcam is not None:
+        if not picked:
+            print("  Nothing picked, so nothing to feed.")
+        else:
+            from face.mouth import MouthWatcher  # noqa: PLC0415  opens the laptop webcam
+
+            watcher = MouthWatcher(camera_index=webcam)
+            watcher.start()
+            try:
+                feed = importlib.import_module("skills.feed")
+                await report.part("skills.feed.feed", feed.feed(ctx, skill, watcher))
+            finally:
+                watcher.stop()
+        await report.move("HOME", move_to(ctx, poses.HOME))
+        return
     await report.move("AIR", move_to(ctx, poses.AIR))
     await report.part(f"skills.{part}.release", skill.release(ctx))
     await report.part(f"skills.{part}.stow", skill.stow(ctx))
@@ -124,7 +140,7 @@ async def run(args: argparse.Namespace) -> int:
         if food is None:
             await try_feed(ctx, report)
         else:
-            await try_food(ctx, report, args.part, food)
+            await try_food(ctx, report, args.part, food, args.webcam if args.feed else None)
     print("A fixed move failed." if report.failed else "All fixed moves ran.")
     return 1 if report.failed else 0
 
@@ -135,6 +151,8 @@ def main() -> None:
     parser.add_argument("--label", help="grape, melon_cube, fry or chip (default: the first of the part's kind)")
     parser.add_argument("--xyz", type=float, nargs=3, metavar=("X", "Y", "Z"), help="food centre in metres, for the real arm")
     parser.add_argument("--scan", action="store_true", help="find the food with the startup calibration and a Gemini scan")
+    parser.add_argument("--feed", action="store_true", help="after the pick, feed it to the person (skills.feed) instead of releasing it in the air")
+    parser.add_argument("--webcam", type=int, default=1, help="OpenCV index of the laptop webcam that watches the mouth (default 1)")
     sys.exit(asyncio.run(run(parser.parse_args())))
 
 
