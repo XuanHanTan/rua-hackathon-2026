@@ -1,18 +1,20 @@
 """Check startup self-calibration and the scan against the sim's exact positions.
 
-    uv run python -m tools.check_scan
+    uv run python -m tools.check_scan            # colour detectors stand in for Gemini
+    uv run python -m tools.check_scan --gemini   # Gemini 4 finds the food (needs GEMINI_API_KEY)
 
 Runs common.startup.calibrate and common.scene_map.scan with colour detectors standing in for
-Gemini and MediaPipe, then compares every food, the tongs and the mouth with sim/truth.py.
+Gemini and MediaPipe (or Gemini itself), then compares every food, the tongs and the mouth with sim/truth.py.
 Exits 1 if anything is outside its tolerance.
 """
 
+import argparse
 import asyncio
 import sys
 
 import numpy as np
 
-from common import poses
+from common import gemini, poses
 from common.camera_model import nominal_lens
 from common.ctx import connect
 from common.motion import move_to
@@ -28,7 +30,6 @@ TOLERANCE = {"grape": 0.010, "melon_cube": 0.010, "fry": 0.015, "chip": 0.015, "
 # The colour detector sees the overlapping chips as one pile, so they are compared with the pile's
 # centre, in X and Y only. A fry is compared with the segment from its centre to its tip.
 PILES = {"chip"}
-XY_ONLY = PILES | {"tongs"}
 FOCAL_TOLERANCE = 0.03
 
 
@@ -41,8 +42,9 @@ def _closest_on_segment(point, start, end) -> np.ndarray:
 
 
 class Checks:
-    def __init__(self) -> None:
+    def __init__(self, piles: set[str]) -> None:
         self.failed = 0
+        self.piles = piles
 
     def report(self, name: str, ok: bool, detail: str) -> None:
         self.failed += not ok
@@ -51,21 +53,23 @@ class Checks:
     def position(self, name: str, label: str, found, measured: bool | None = None) -> None:
         if label == "mouth":
             segments = [(truth.face_xyz(), truth.face_xyz())]
-        elif label in PILES:
+        elif label in self.piles:
             segments = [(tuple(np.mean(truth.top_xyz(label), axis=0)),) * 2]
         else:
             segments = list(zip(truth.food_xyz(label), truth.top_xyz(label), strict=True))
         points = [_closest_on_segment(found, *segment) for segment in segments]
         nearest = min(points, key=lambda xyz: np.linalg.norm(np.subtract(found, xyz)))
         error = np.subtract(found, nearest)
-        distance = float(np.linalg.norm(error[:2] if label in XY_ONLY else error))
+        distance = float(np.linalg.norm(error[:2] if label in self.piles | {"tongs"} else error))
         note = "" if measured is None else ("  measured" if measured else "  height assumed")
         detail = f"error {distance * 1000:5.1f} mm  found {np.round(found, 3)}  true {np.round(nearest, 3)}{note}"
         self.report(name, distance <= TOLERANCE[label], detail)
 
 
-async def run() -> int:
-    checks = Checks()
+async def run(use_gemini: bool) -> int:
+    # Gemini marks each chip; the colour detector sees the bowl of chips as one pile.
+    checks = Checks(set() if use_gemini else PILES)
+    detect = gemini.detector if use_gemini else detect_food
     async with connect("check_scan") as ctx:
         print("Calibrating...")
         calibration = await calibrate(ctx, find_mouth)
@@ -85,7 +89,7 @@ async def run() -> int:
         checks.report("face approach", True, str(np.round(calibration.face_approach.xyz, 3)))
 
         print("Scanning...")
-        scene = await scan(ctx, calibration, detect_food)
+        scene = await scan(ctx, calibration, detect)
         assumed = set(scene.survey["height_assumed_for"])
         for label in ("grape", "melon_cube", "fry", "chip"):
             found = [food for food in scene.foods if food.label == label]
@@ -103,7 +107,7 @@ async def run() -> int:
             food = fruit[0]
             x, y, z = food.xyz
             if await move_to(ctx, (x, y, z + poses.HOVER_ABOVE), "down"):
-                checks.position(f"  refined {food.label}", food.label, await refine(ctx, calibration, food, detect_food))
+                checks.position(f"  refined {food.label}", food.label, await refine(ctx, calibration, food, detect))
             else:
                 checks.report("  refine", False, "could not hover above the fruit")
         await move_to(ctx, poses.HOME)
@@ -112,4 +116,6 @@ async def run() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(run()))
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--gemini", action="store_true", help="find the food with Gemini instead of colours")
+    sys.exit(asyncio.run(run(parser.parse_args().gemini)))
