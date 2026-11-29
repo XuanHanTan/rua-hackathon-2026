@@ -58,17 +58,19 @@ MIN_ACROSS = math.sin(MIN_TILT)  # the closing line keeps at least this much of 
 APPROACH_TILTS = tuple(math.radians(t) for t in (0, 15, 30, 45, 60, -15, -30))
 BACK_OFF = 0.03  # the grip is approached from this far back along the approach
 # The scoop: in low along the reach, the fixed finger sliding under a chip's overhanging edge.
-SCOOP_TILTS = tuple(math.radians(t) for t in (50, 40, 60, 30, 70))  # approach, from straight down
+# Approach tilts from straight down, best first: hand-guided grasps on real Doritos (data/grasps/) came
+# in at 24 to 32 degrees.
+SCOOP_TILTS = tuple(math.radians(t) for t in (26, 20, 32, 40, 50))
 SCOOP_ROLLS = tuple(math.radians(t) for t in (0, 15, -15, 30, -30, 45, -45))  # jaw off the arm's plane
 SCOOP_CLEARANCE = 0.002  # the fixed finger's face passes this far under the edge
 SCOOP_DEPTH = 0.012  # the fingertips go this far past the edge
 SCOOP_BACK_OFF = 0.04  # the scoop starts this far back along its approach
 SCOOP_OPENING = 0.30  # the moving finger clears the chip on the way in
-SCOOP_EDGE_HEIGHT = 0.02  # assumed height of an overhanging edge on the plate's heap
+SCOOP_EDGE_HEIGHT = 0.005  # aim height of a chip edge: the hand-guided grasps closed at -0.3 to -1.3 cm
 ALIGN_STEPS = 5  # looks at the scoop's start before going in
 MAX_NUDGE = 0.04  # largest correction per look, in metres
 CATCH_EXTRA = 0.02  # once Gemini says it will catch, the fingers go this much further in
-SCOOP_FORWARD = 0.03  # the first aim is this far beyond the food's point along the reach
+SCOOP_FORWARD = 0.0  # the first aim is this far beyond the food's point along the reach
 PILE_RADIUS = 0.10  # chips this close to the food's point, in XY, are in its bowl (about 10 cm across)
 DISTANCE_PENALTY = 0.3  # metres of height a chip loses per metre it lies from the food's point
 ASSUMED_TILT = math.radians(45)  # real arm: the lean assumed when nothing measured it
