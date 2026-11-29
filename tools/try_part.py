@@ -3,6 +3,7 @@
     uv run python -m tools.try_part fruit                 # first fruit in the sim
     uv run python -m tools.try_part fruit --label grape
     uv run python -m tools.try_part fries --xyz 0.15 -0.07 0.04   # real arm: a tape-measured position
+    uv run python -m tools.try_part chips --scan          # calibrate, Gemini scan, then the highest one found
     uv run python -m tools.try_part feed                  # feed with an empty gripper
 
 Food parts run HOME -> HOVER -> pick -> CARRY -> AIR -> release -> stow -> HOME.
@@ -14,10 +15,11 @@ import asyncio
 import importlib
 import sys
 
-from common import poses
+from common import gemini, poses
 from common.ctx import Ctx, connect
 from common.motion import gripper, move_to
-from common.scene_map import Food, from_sim_truth
+from common.scene_map import Food, from_sim_truth, scan
+from common.startup import calibrate
 
 KIND_OF_PART = {"fruit": "fruit", "fries": "fry", "chips": "chip"}
 
@@ -99,10 +101,26 @@ async def try_feed(ctx: Ctx, report: Report) -> None:
     await report.move("HOME", move_to(ctx, poses.HOME))
 
 
+async def scanned_food(ctx: Ctx, part: str, label: str | None) -> Food | None:
+    """Self-calibrate, scan with Gemini, and return the highest food of the part's kind it found."""
+    print("Calibrating and scanning with Gemini...")
+    calibration = await calibrate(ctx)
+    ctx.scene = await scan(ctx, calibration, gemini.detector)
+    for found in ctx.scene.foods:
+        print(f"  {found.label:<11} {tuple(round(v, 3) for v in found.xyz)}")
+    foods = [f for f in ctx.scene.of_kind(KIND_OF_PART[part]) if label is None or f.label == label]
+    return max(foods, key=lambda f: f.xyz[2]) if foods else None
+
+
 async def run(args: argparse.Namespace) -> int:
     report = Report()
-    food = None if args.part == "feed" else target_food(args.part, args.label, args.xyz)
+    food = None if args.part == "feed" or args.scan else target_food(args.part, args.label, args.xyz)
     async with connect(f"try_part {args.part}") as ctx:
+        if args.scan and args.part != "feed":
+            food = await scanned_food(ctx, args.part, args.label)
+            if food is None:
+                print(f"Gemini found no {args.label or KIND_OF_PART[args.part]}.")
+                return 1
         if food is None:
             await try_feed(ctx, report)
         else:
@@ -116,6 +134,7 @@ def main() -> None:
     parser.add_argument("part", choices=[*KIND_OF_PART, "feed"])
     parser.add_argument("--label", help="grape, melon_cube, fry or chip (default: the first of the part's kind)")
     parser.add_argument("--xyz", type=float, nargs=3, metavar=("X", "Y", "Z"), help="food centre in metres, for the real arm")
+    parser.add_argument("--scan", action="store_true", help="find the food with the startup calibration and a Gemini scan")
     sys.exit(asyncio.run(run(parser.parse_args())))
 
 

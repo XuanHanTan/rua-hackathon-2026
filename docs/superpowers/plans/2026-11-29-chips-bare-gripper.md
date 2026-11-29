@@ -373,11 +373,34 @@ Expected: every fixed move `ok`, `skills.chips.pick returned True`, a `chips: ..
 
 ---
 
-## Real-arm checklist (one 20-minute slot)
+## Real-arm run sheet (one 20-minute slot)
 
-1. Stop any sim. `real/start.sh`. Check the wrist camera: `uv run hebbian-rua camera list`.
-2. Jaw check: `uv run hebbian-rua gripper 1.0`, then `0.35`, then `0.0`. Expect about 90° fully open, roughly 4 cm between the fingertips at 0.35, and the fingers just touching at 0.0.
-3. Tip a bowl of Doritos onto the plate spot so some lean. Pick one leaning chip whose upper face looks toward the arm base. Tape-measure its highest corner (metres, +X forward, +Y left, from the arm base, Z from the table).
-4. `uv run python -m tools.try_part chips --xyz X Y Z`. Watch the descent with a hand on the power switch.
-5. Read the `chips: jaws at …` lines. Note the opening with a chip held versus empty, and set `HELD_MIN_OPENING` between them (Jev isn't wired yet).
-6. Tune `GRIP_DEPTHS` (real Doritos are about 1.5 mm thick and curved), `PINCH_OPENING` and `FINGER_CLEARANCE` from what you see. Check the chip isn't crushed at `[gripper] force_fraction`.
+Run everything from the worktree: `cd .worktrees/chips` (branch `feat/chips`). `GEMINI_API_KEY` is read
+from the repo's `.env`.
+
+1. **Stop every sim.** Only one station can run (port 8792).
+2. **Start the station.** Support the arm, keep the power switch in reach, plug in USB and power it on,
+   then run `real/start.sh`.
+3. **Camera.** In a second terminal, run `uv run hebbian-rua camera list` and check that `wrist` is listed.
+   If not, see the README ("Run on the real arm", step 3).
+4. **Jaws.** Run `uv run hebbian-rua gripper 1.0`, then `0.35`, then `0.0`. Expect about 90° open, about
+   4 cm between the fingertips at 0.35, and the fingers meeting at 0.0.
+5. **Bowl.** Put the bowl of Doritos where the sim's bowl is: about 24 cm forward, 5 cm to the right
+   (X 0.24, Y −0.05). Stir it so several chips lean.
+6. **Scan only.** Run `uv run python -m tools.check_scan --gemini`. Ignore the "true" columns: they read
+   `sim/truth.py` and will fail without the sim. Watch the calibration lines and that the chips appear.
+   If this step is too fiddly, skip to 7, which prints the same list.
+7. **Pick.** Run `uv run python -m tools.try_part chips --scan`, with a hand on the power switch. Note:
+   - the food list from the scan (do the chip positions look right?)
+   - `chips: Gemini marked N chips; measured …` (how many chips measured, and their tilt)
+   - each `chips: top …, yaw …, N mm down` and where the jaws stopped
+8. **Force.** RUA's default grip force is `force_fraction = 0.1`. If chips slide out, try adding
+   `force_fraction = 0.15` under `[gripper]` in `arms/5CBC432354/setup.toml`. Check it took effect
+   with `uv run rua config --profile auto --arm arm --so101-config-directory $PWD`, which needs the arm
+   plugged in and must show the new value. Restart `real/start.sh`. Raise it in steps of 0.05, and stop
+   before a chip cracks.
+9. **Held check.** Jev isn't wired up yet, so "held" means the jaws stopped wider than
+   `HELD_MIN_OPENING = 0.02`. Compare the printed `jaws at` value with a chip and without one, and set
+   the threshold between them.
+
+Values to tune in `skills/chips.py`: `GRIP_DEPTHS`, `HELD_MIN_OPENING`, `PINCH_OPENING`, `FINGER_CLEARANCE`.
