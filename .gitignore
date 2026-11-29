@@ -5,3 +5,5 @@ __pycache__/
 sim/.cache/
 sim/traces/
 .ruff_cache/
+
+models/

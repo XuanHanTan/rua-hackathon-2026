@@ -91,13 +91,33 @@ class MouthWatcher:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_ts_ms = -1
+        # Sim: the last sim.truth value seen, and whether set_sim_open() has been called.
+        self._last_truth: bool | None = None
+        self._manual_set = False
 
     def start(self) -> None:
         if self.sim_mode or self._thread is not None:
             return
+        cap = self._open_camera()
         self._stop_event.clear()
-        self._thread = threading.Thread(target=self._run_loop, name="MouthWatcher", daemon=True)
+        self._thread = threading.Thread(target=self._run_loop, args=(cap,), name="MouthWatcher", daemon=True)
         self._thread.start()
+
+    def _open_camera(self, timeout_s: float = 3.0) -> cv2.VideoCapture:
+        """Open the webcam on the calling (main) thread so macOS can show its permission prompt."""
+        cap = cv2.VideoCapture(self.camera_index)
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if cap.isOpened():
+                ok, _ = cap.read()
+                if ok:
+                    return cap
+            time.sleep(0.1)
+        cap.release()
+        raise RuntimeError(
+            f"Webcam {self.camera_index} gave no frames. Check that this terminal has camera access "
+            "(System Settings > Privacy & Security > Camera) and that no other app is using it."
+        )
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -118,11 +138,17 @@ class MouthWatcher:
             try:
                 from sim import truth
 
-                opened = bool(truth.mouth_open())
-                self._sync_sim_state(opened, time.monotonic())
-                return opened
+                truth_open = bool(truth.mouth_open())
             except Exception:
-                pass
+                truth_open = None
+            if truth_open is not None:
+                with self._lock:
+                    # Follow the sim only when its value changes, so keyboard toggles
+                    # (set_sim_open) and the viewer's space bar can both drive the state.
+                    if truth_open != self._last_truth:
+                        if self._last_truth is not None or not self._manual_set:
+                            self._apply_open_state(truth_open, time.monotonic())
+                        self._last_truth = truth_open
         with self._lock:
             return self._is_open
 
@@ -163,11 +189,9 @@ class MouthWatcher:
 
     def set_sim_open(self, opened: bool, timestamp_s: float | None = None) -> None:
         t = time.monotonic() if timestamp_s is None else timestamp_s
-        self._sync_sim_state(opened, t)
-
-    def _sync_sim_state(self, opened: bool, now_s: float) -> None:
         with self._lock:
-            self._apply_open_state(opened, now_s)
+            self._manual_set = True
+            self._apply_open_state(opened, t)
 
     def _apply_open_state(self, opened: bool, now_s: float) -> None:
         if opened != self._is_open:
@@ -217,7 +241,7 @@ class MouthWatcher:
                 self._apply_open_state(True, t)
         return True
 
-    def _run_loop(self) -> None:
+    def _run_loop(self, cap: cv2.VideoCapture) -> None:
         model = resolve_face_landmarker_model(self.model_path)
         options = vision.FaceLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(model)),
@@ -227,7 +251,6 @@ class MouthWatcher:
             min_face_presence_confidence=self.min_confidence,
             min_tracking_confidence=self.min_confidence,
         )
-        cap = cv2.VideoCapture(self.camera_index)
         try:
             with vision.FaceLandmarker.create_from_options(options) as landmarker:
                 while not self._stop_event.is_set():
