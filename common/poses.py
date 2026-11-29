@@ -30,7 +30,7 @@ SURVEY_CANDIDATES = (
     Pose((0.22, 0.0, 0.20), (1.0, 0.0, -0.5), 0.79),
 )
 SURVEY = SURVEY_CANDIDATES[0]
-CARRY = Pose((0.16, 0.08, 0.18))
+CARRY = Pose((0.18, 0.06, 0.18))
 FACE_APPROACH = Pose((0.04, 0.155, 0.26))
 # Where tools/try_part.py releases food when no face is involved.
 AIR = Pose((0.15, 0.12, 0.18))
