@@ -383,8 +383,8 @@ from the repo's `.env`.
    then run `real/start.sh`.
 3. **Camera.** In a second terminal, run `uv run hebbian-rua camera list` and check that `wrist` is listed.
    If not, see the README ("Run on the real arm", step 3).
-4. **Jaws.** Run `uv run hebbian-rua gripper 1.0`, then `0.35`, then `0.0`. Expect about 90° open, about
-   4 cm between the fingertips at 0.35, and the fingers meeting at 0.0.
+4. **Jaws.** Run `uv run hebbian-rua enable arm`, then `uv run hebbian-rua gripper arm 1.0`, `0.26`, `0.0`. Expect
+   about 119° open, about 4 cm between the fingertips at 0.26, and the fingers meeting at 0.0.
 5. **Bowl.** Put the bowl of Doritos where the sim's bowl is: about 24 cm forward, 5 cm to the right
    (X 0.24, Y −0.05). Stir it so several chips lean.
 6. **Scan only.** Run `uv run python -m tools.check_scan --gemini`. Ignore the "true" columns: they read
@@ -400,7 +400,7 @@ from the repo's `.env`.
    plugged in and must show the new value. Restart `real/start.sh`. Raise it in steps of 0.05, and stop
    before a chip cracks.
 9. **Held check.** Jev isn't wired up yet, so "held" means the jaws stopped wider than
-   `HELD_MIN_OPENING = 0.02`. Compare the printed `jaws at` value with a chip and without one, and set
+   `HELD_MIN_GAP = 0.001` m of fingertip gap. Compare the printed `jaws at` value with a chip and without one, and set
    the threshold between them.
 
-Values to tune in `skills/chips.py`: `GRIP_DEPTHS`, `HELD_MIN_OPENING`, `PINCH_OPENING`, `FINGER_CLEARANCE`.
+Values to tune in `skills/chips.py`: `GRIP_DEPTHS`, `HELD_MIN_GAP`, `PINCH_OPENING`, `FINGER_CLEARANCE`.

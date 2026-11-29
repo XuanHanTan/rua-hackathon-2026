@@ -44,8 +44,8 @@ from common.startup import SURVEY_STEPS, views
 
 # Fingertip gap along the closing line against the gripper opening fraction, from the arm model's
 # finger meshes with the venue arm's jaw travel: nearly linear over the small openings used to grip.
-TIP_GAP_AT_CLOSED = -0.0019  # the TPU tips overlap when fully shut
-TIP_GAP_PER_OPENING = 0.128  # metres of gap per unit of opening fraction
+TIP_GAP_AT_CLOSED = -0.0003  # the tips just meet when fully shut
+TIP_GAP_PER_OPENING = 0.163  # metres of gap per unit of opening fraction (-0.124 to 1.948 rad travel)
 GRIP_OPENING = 0.0  # fully shut: the jaws stall on the chip at the station's force cap
 BLOCKED_GAP = 0.01  # jaws that stop with a gap wider than this are on something solid, not a chip
 
@@ -60,8 +60,8 @@ HELD_RISE = 0.03  # sim: a chip whose top rose this much is in the jaws
 # Fingertips this far below the chip's top, deepest first: deeper holds a wider strip of chip; when the
 # moving finger lands on what the chip leans on, the next depth is shallower.
 GRIP_DEPTHS = (0.011, 0.008, 0.006)
-PINCH_OPENING = 0.35  # about 4 cm between the fingertips on the way down
-RELEASE_OPENING = 0.35
+PINCH_OPENING = 0.26  # about 4 cm between the fingertips on the way down
+RELEASE_OPENING = 0.26
 TOP_DOWN_CEILING = 0.06  # pointing down, the jaws can't reach much higher than this over the bowl
 ABOVE_MIN = 0.015  # the descent to the grip starts at least this far above it
 RIM_ZONE = 0.03  # chips this far from the bowl's centre are near its side
@@ -70,7 +70,7 @@ PLANE_TOLERANCE = 0.003  # the middle lies this close to the corners' plane on o
 LOOK_MIN = 0.015  # the close-up looks down from at least this far above the scanned chip
 LIFT_HEIGHT = 0.12
 MAX_ATTEMPTS = 2  # lifts that came up empty before giving up (the spec: retry once)
-HELD_MIN_OPENING = 0.02  # real arm without Jev: jaws stopped wider than this have something in them
+HELD_MIN_GAP = 0.001  # real arm without Jev: jaws stopped wider than this have a chip in them
 
 Chip = tuple[Vec3, Vec3]  # (its top, face normal)
 
@@ -249,7 +249,7 @@ async def _held(ctx: Ctx, before: dict[str, Vec3]) -> bool:
     try:
         held = jev.held(await wrist_jpeg(ctx)) >= 0.5
     except NotImplementedError:
-        held = opening > HELD_MIN_OPENING
+        held = opening > opening_for_gap(HELD_MIN_GAP)
     print(f"chips: jaws at {opening:.3f}; held={held}")
     return held
 

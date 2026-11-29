@@ -70,8 +70,14 @@ def test_lifted_spots_any_chip_whose_top_rose():
 
 
 def test_closing_opening_leaves_the_gap_asked_for():
-    assert chips.opening_for_gap(-0.0019) == pytest.approx(0.0, abs=1e-3)
-    assert chips.opening_for_gap(0.0096) == pytest.approx(0.09, abs=2e-3)
+    # Measured from the finger meshes with the recalibrated jaw (-0.124 to 1.948 rad).
+    assert chips.opening_for_gap(-0.0003) == pytest.approx(0.0, abs=1e-3)
+    assert chips.opening_for_gap(0.0097) == pytest.approx(0.06, abs=3e-3)
+
+
+def test_pinch_opening_leaves_about_four_centimetres():
+    gap = chips.TIP_GAP_AT_CLOSED + chips.TIP_GAP_PER_OPENING * chips.PINCH_OPENING
+    assert 0.035 < gap < 0.05
 
 
 def test_jaws_stopped_on_a_chip_are_not_blocked():
