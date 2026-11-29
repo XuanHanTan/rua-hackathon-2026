@@ -1,0 +1,69 @@
+import math
+
+import pytest
+
+from skills import chips
+
+
+def _normal(tilt_degrees: float, facing_degrees: float) -> tuple[float, float, float]:
+    t, f = math.radians(tilt_degrees), math.radians(facing_degrees)
+    return (math.sin(t) * math.cos(f), math.sin(t) * math.sin(f), math.cos(t))
+
+
+def test_pinch_points_the_fixed_finger_where_the_upper_face_looks():
+    pinch = chips.pinch((0.24, -0.05, 0.04), _normal(45, 90), depth=0.005)
+    assert pinch.jaw_yaw == pytest.approx(math.pi / 2)
+
+
+def test_pinch_puts_the_fingertips_beside_the_chip_below_its_corner():
+    pinch = chips.pinch((0.24, -0.05, 0.04), _normal(45, 90), depth=0.005)
+    # At 45 degrees the chip face is 5 mm out at 5 mm down; the tool point sits 2 mm short of it so the
+    # fixed finger's face (5 mm along +X) clears the chip by 3 mm.
+    along = 0.005 + chips.FINGER_CLEARANCE - chips.FIXED_FINGER_FACE
+    assert pinch.xyz == pytest.approx((0.24, -0.05 + along, 0.035))
+
+
+def test_pinch_accepts_a_normal_pointing_down():
+    up = chips.pinch((0.24, -0.05, 0.04), _normal(50, 200), depth=0.005)
+    down = chips.pinch((0.24, -0.05, 0.04), tuple(-v for v in _normal(50, 200)), depth=0.005)
+    assert down == up
+
+
+def test_pinch_yaw_is_in_the_planner_range():
+    pinch = chips.pinch((0.24, -0.05, 0.04), _normal(45, -90), depth=0.005)
+    assert pinch.jaw_yaw == pytest.approx(3 * math.pi / 2)
+
+
+def test_a_flat_chip_cannot_be_pinched():
+    with pytest.raises(ValueError):
+        chips.pinch((0.24, -0.05, 0.01), _normal(5, 0), depth=0.005)
+
+
+def test_rank_chips_skips_flat_chips_and_chips_outside_the_pile():
+    near = (0.24, -0.05, 0.02)
+    leaning = ((0.24, -0.05, 0.03), _normal(40, 0))
+    flat = ((0.24, -0.05, 0.05), _normal(5, 0))
+    far = ((0.10, 0.10, 0.06), _normal(40, 0))
+    assert chips.rank_chips([flat, far, leaning], near) == [leaning]
+
+
+def test_rank_chips_prefers_high_corners_near_the_food_point():
+    near = (0.24, -0.05, 0.02)
+    low_centre = ((0.24, -0.05, 0.030), _normal(40, 0))
+    high_centre = ((0.245, -0.05, 0.040), _normal(40, 0))
+    high_edge = ((0.285, -0.05, 0.042), _normal(40, 0))  # 4.5 cm out costs 13.5 mm
+    assert chips.rank_chips([low_centre, high_edge, high_centre], near) == [high_centre, low_centre, high_edge]
+
+
+def test_guessed_normals_face_the_arm_base_first_then_sideways():
+    normals = chips.guessed_normals((0.24, 0.0, 0.03))
+    assert [round(math.degrees(math.atan2(n[1], n[0]))) % 360 for n in normals] == [180, 90, 270]
+    for n in normals:
+        assert math.degrees(chips.tilt_of(n)) == pytest.approx(math.degrees(chips.ASSUMED_TILT))
+        assert math.hypot(*n) == pytest.approx(1.0)
+
+
+def test_lifted_spots_any_chip_whose_top_rose():
+    before = {"chip_1": (0.2, 0.0, 0.03), "chip_2": (0.2, 0.0, 0.02)}
+    assert chips.lifted(before, {"chip_1": (0.2, 0.0, 0.03), "chip_2": (0.15, 0.06, 0.12)}) == ["chip_2"]
+    assert chips.lifted(before, before) == []
