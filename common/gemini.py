@@ -1,4 +1,4 @@
-"""Gemini 4 (gemini-4-hydrogen, thinking level low, JSON output). Reads GEMINI_API_KEY.
+"""Gemini 4 (gemini-4-carbon, thinking level low, JSON output). Reads GEMINI_API_KEY.
 
 Every photo is from the wrist camera: the survey frame for detect(), a close-up from a hover for
 point(). Points are [y, x], 0 to 1000 of the image; detector() turns them into pixels for scene_map.
@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 from common.scene_map import KIND_OF_LABEL, SceneMap, Sighting
 
-MODEL = "gemini-4-hydrogen"
+MODEL = "gemini-4-carbon"
 KINDS = {**KIND_OF_LABEL, "tongs": "tongs"}
 
 DETECT_PROMPT = """This photo is from a camera on a robot arm's gripper, looking down at a table.
