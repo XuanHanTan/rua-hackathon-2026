@@ -47,8 +47,9 @@ CATCH_PROMPT = """This photo is from a camera on a robot arm's gripper. The grip
 closed at the bottom of the photo, pointing away from the camera, a few cm short of some food ({label}).
 Next the gripper will open, move straight ahead along its fingers by about 5 cm, then close. The lower
 finger is meant to slide under or beside one {label} so it ends up pinched between the fingers.
-Will it catch a {label} that way? Point at the very tip of the closed fingers, and at the spot on the
-{label} it should grab (the best one to aim for). If it won't catch, estimate how many centimetres the
+Will it catch a {label} that way? Aim for the biggest, densest pile of {label}s you can see: closing
+on a heap catches one far more often than going for a single one. Point at the very tip of the closed
+fingers, and at the spot in that pile it should grab. If it won't catch, estimate how many centimetres the
 gripper should shift sideways to line up with that spot: positive to the left as seen in this photo,
 negative to the right.
 Answer with JSON: {{"will_catch": true or false, "move_left_cm": number, "tip": [y, x], "edge": [y, x],
