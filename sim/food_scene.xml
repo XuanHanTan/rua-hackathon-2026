@@ -1,0 +1,136 @@
+<!-- The feeding table: RUA treats the surface under the arm base as Z = 0, so the floor is the tabletop.
+     Food sits within the arm's top-down reach (about 6 to 8 cm above the table in the food zone).
+     The visual, sky and light settings follow RUA's examples/mujoco_sim/environment.xml (Apache-2.0). -->
+<mujoco model="feeding_table">
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="160" elevation="-20"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="table" builtin="checker" mark="edge" rgb1="0.55 0.42 0.3" rgb2="0.5 0.38 0.27"
+      markrgb="0.4 0.3 0.2" width="300" height="300"/>
+    <material name="table" texture="table" texuniform="true" texrepeat="8 8" reflectance="0.05"/>
+  </asset>
+
+  <default>
+    <default class="food">
+      <geom condim="4" friction="1.2 0.02 0.001" solref="0.004 1"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 3.5" dir="0 0 -1" directional="true"/>
+    <geom name="table" size="0 0 0.05" type="plane" material="table"/>
+
+    <body name="plate" pos="0.2 0.06 0">
+      <geom name="plate" type="cylinder" size="0.05 0.006" pos="0 0 0.006" rgba="0.95 0.95 0.95 1"/>
+    </body>
+
+    <body name="cup" pos="0 0 0">
+      <geom name="cup_bottom" type="cylinder" size="0.024 0.002" pos="0.15 -0.07 0.002" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_0" type="box" size="0.0015 0.0069 0.0175" pos="0.1740 -0.0700 0.0175" euler="0 0 0.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_1" type="box" size="0.0015 0.0069 0.0175" pos="0.1708 -0.0580 0.0175" euler="0 0 30.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_2" type="box" size="0.0015 0.0069 0.0175" pos="0.1620 -0.0492 0.0175" euler="0 0 60.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_3" type="box" size="0.0015 0.0069 0.0175" pos="0.1500 -0.0460 0.0175" euler="0 0 90.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_4" type="box" size="0.0015 0.0069 0.0175" pos="0.1380 -0.0492 0.0175" euler="0 0 120.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_5" type="box" size="0.0015 0.0069 0.0175" pos="0.1292 -0.0580 0.0175" euler="0 0 150.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_6" type="box" size="0.0015 0.0069 0.0175" pos="0.1260 -0.0700 0.0175" euler="0 0 180.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_7" type="box" size="0.0015 0.0069 0.0175" pos="0.1292 -0.0820 0.0175" euler="0 0 210.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_8" type="box" size="0.0015 0.0069 0.0175" pos="0.1380 -0.0908 0.0175" euler="0 0 240.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_9" type="box" size="0.0015 0.0069 0.0175" pos="0.1500 -0.0940 0.0175" euler="0 0 270.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_10" type="box" size="0.0015 0.0069 0.0175" pos="0.1620 -0.0908 0.0175" euler="0 0 300.00" rgba="0.85 0.15 0.15 1"/>
+      <geom name="cup_wall_11" type="box" size="0.0015 0.0069 0.0175" pos="0.1708 -0.0820 0.0175" euler="0 0 330.00" rgba="0.85 0.15 0.15 1"/>
+    </body>
+
+    <body name="bowl" pos="0 0 0">
+      <geom name="bowl_bottom" type="cylinder" size="0.045 0.002" pos="0.24 -0.05 0.002" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_0" type="box" size="0.0015 0.0095 0.0125" pos="0.2850 -0.0500 0.0125" euler="0 0 0.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_1" type="box" size="0.0015 0.0095 0.0125" pos="0.2816 -0.0328 0.0125" euler="0 0 22.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_2" type="box" size="0.0015 0.0095 0.0125" pos="0.2718 -0.0182 0.0125" euler="0 0 45.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_3" type="box" size="0.0015 0.0095 0.0125" pos="0.2572 -0.0084 0.0125" euler="0 0 67.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_4" type="box" size="0.0015 0.0095 0.0125" pos="0.2400 -0.0050 0.0125" euler="0 0 90.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_5" type="box" size="0.0015 0.0095 0.0125" pos="0.2228 -0.0084 0.0125" euler="0 0 112.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_6" type="box" size="0.0015 0.0095 0.0125" pos="0.2082 -0.0182 0.0125" euler="0 0 135.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_7" type="box" size="0.0015 0.0095 0.0125" pos="0.1984 -0.0328 0.0125" euler="0 0 157.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_8" type="box" size="0.0015 0.0095 0.0125" pos="0.1950 -0.0500 0.0125" euler="0 0 180.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_9" type="box" size="0.0015 0.0095 0.0125" pos="0.1984 -0.0672 0.0125" euler="0 0 202.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_10" type="box" size="0.0015 0.0095 0.0125" pos="0.2082 -0.0818 0.0125" euler="0 0 225.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_11" type="box" size="0.0015 0.0095 0.0125" pos="0.2228 -0.0916 0.0125" euler="0 0 247.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_12" type="box" size="0.0015 0.0095 0.0125" pos="0.2400 -0.0950 0.0125" euler="0 0 270.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_13" type="box" size="0.0015 0.0095 0.0125" pos="0.2572 -0.0916 0.0125" euler="0 0 292.50" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_14" type="box" size="0.0015 0.0095 0.0125" pos="0.2718 -0.0818 0.0125" euler="0 0 315.00" rgba="0.2 0.4 0.8 1"/>
+      <geom name="bowl_wall_15" type="box" size="0.0015 0.0095 0.0125" pos="0.2816 -0.0672 0.0125" euler="0 0 337.50" rgba="0.2 0.4 0.8 1"/>
+    </body>
+
+    <body name="tong_rest" pos="0.12 -0.15 0">
+      <geom name="tong_rest" type="box" size="0.03 0.02 0.01" pos="0 0 0.01" rgba="0.3 0.3 0.3 1"/>
+    </body>
+    <body name="tongs" pos="0.12 -0.15 0.024">
+      <freejoint/>
+      <geom name="tongs_arm_a" type="box" size="0.05 0.003 0.003" pos="0 0.007 0" mass="0.015" rgba="0.75 0.75 0.78 1"/>
+      <geom name="tongs_arm_b" type="box" size="0.05 0.003 0.003" pos="0 -0.007 0" mass="0.015" rgba="0.75 0.75 0.78 1"/>
+      <geom name="tongs_hinge" type="box" size="0.004 0.01 0.003" pos="-0.05 0 0" mass="0.005" rgba="0.75 0.75 0.78 1"/>
+    </body>
+
+    <body name="person" pos="0 0 0">
+      <geom name="torso" type="box" size="0.1 0.06 0.1" pos="0.06 0.39 0.1" rgba="0.3 0.45 0.65 1"/>
+      <geom name="head" type="sphere" size="0.08" pos="0.055 0.325 0.28" rgba="0.95 0.8 0.68 1"/>
+      <geom name="eye_left" type="sphere" size="0.008" pos="0.088 0.258 0.3" contype="0" conaffinity="0" rgba="0.1 0.1 0.1 1"/>
+      <geom name="eye_right" type="sphere" size="0.008" pos="0.012 0.262 0.3" contype="0" conaffinity="0" rgba="0.1 0.1 0.1 1"/>
+      <geom name="lips" type="box" size="0.018 0.004 0.006" pos="0.05 0.247 0.255" contype="0" conaffinity="0" rgba="0.75 0.2 0.25 1"/>
+      <site name="mouth" pos="0.042 0.248 0.255" size="0.004" rgba="1 0 0 0"/>
+    </body>
+
+    <body name="grape_1" pos="0.19 0.05 0.022">
+      <freejoint/>
+      <geom class="food" type="sphere" size="0.009" mass="0.005" condim="6" friction="1.2 0.02 0.005" rgba="0.35 0.75 0.25 1"/>
+    </body>
+    <body name="grape_2" pos="0.21 0.072 0.022">
+      <freejoint/>
+      <geom class="food" type="sphere" size="0.009" mass="0.005" condim="6" friction="1.2 0.02 0.005" rgba="0.35 0.75 0.25 1"/>
+    </body>
+    <body name="grape_3" pos="0.198 0.088 0.022">
+      <freejoint/>
+      <geom class="food" type="sphere" size="0.009" mass="0.005" condim="6" friction="1.2 0.02 0.005" rgba="0.35 0.75 0.25 1"/>
+    </body>
+    <body name="melon_cube_1" pos="0.222 0.045 0.0215">
+      <freejoint/>
+      <geom class="food" type="box" size="0.009 0.009 0.009" mass="0.005" rgba="1 0.62 0.3 1"/>
+    </body>
+    <body name="melon_cube_2" pos="0.182 0.078 0.0215">
+      <freejoint/>
+      <geom class="food" type="box" size="0.009 0.009 0.009" mass="0.005" rgba="1 0.62 0.3 1"/>
+    </body>
+    <body name="fry_1" pos="0.141 -0.079 0.0370">
+      <freejoint/>
+      <geom class="food" type="box" size="0.0035 0.0035 0.0325" mass="0.003" rgba="0.98 0.82 0.3 1"/>
+    </body>
+    <body name="fry_2" pos="0.159 -0.079 0.0370">
+      <freejoint/>
+      <geom class="food" type="box" size="0.0035 0.0035 0.0325" mass="0.003" rgba="0.98 0.82 0.3 1"/>
+    </body>
+    <body name="fry_3" pos="0.141 -0.061 0.0370">
+      <freejoint/>
+      <geom class="food" type="box" size="0.0035 0.0035 0.0325" mass="0.003" rgba="0.98 0.82 0.3 1"/>
+    </body>
+    <body name="fry_4" pos="0.159 -0.061 0.0370">
+      <freejoint/>
+      <geom class="food" type="box" size="0.0035 0.0035 0.0325" mass="0.003" rgba="0.98 0.82 0.3 1"/>
+    </body>
+    <body name="chip_1" pos="0.228 -0.050 0.007">
+      <freejoint/>
+      <geom class="food" type="cylinder" size="0.016 0.002" mass="0.002" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_2" pos="0.253 -0.042 0.007">
+      <freejoint/>
+      <geom class="food" type="cylinder" size="0.016 0.002" mass="0.002" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_3" pos="0.240 -0.064 0.012">
+      <freejoint/>
+      <geom class="food" type="cylinder" size="0.016 0.002" mass="0.002" rgba="0.93 0.74 0.3 1"/>
+    </body>
+  </worldbody>
+</mujoco>

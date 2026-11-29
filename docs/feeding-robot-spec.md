@@ -38,7 +38,7 @@ Anti-goals:
 1. SO-101 arm, base clamped on the same table as the food. RUA treats the surface under the base as Z = 0.
 2. The wrist camera on the gripper, looking slightly down toward the claw.
 3. The laptop webcam, diagonally in front of the person, 40 to 60 cm from their face at face height. Used only for mouth open/closed.
-4. In front of the arm, roughly X 0.15 to 0.28 m and Y -0.12 to 0.12 m: a plate of fruit, a cup of upright fries, a bowl of chips, and the chip tongs in a stand on the arm's right (-Y).
+4. In front of the arm, roughly X 0.14 to 0.25 m and Y -0.10 to 0.10 m: a plate of fruit, a cup of upright fries, a bowl of chips, and the chip tongs in a stand on the arm's right (-Y).
 5. The person sits on the arm's left (+Y).
 6. The phone is only for filming the video.
 
@@ -62,6 +62,14 @@ Keys: `GEMINI_API_KEY` and `TYPESAFE_API_KEY` in `.env`, never committed.
 
 ## How it works
 
+### Measured reach (from the sim)
+
+1. Pointing straight down, the jaws reach only 6 to 8 cm above the table in the food zone. That's why HOVER is 4 cm, the fries cup is short (3.5 cm rim), and tall things must be grasped at an angle.
+2. Toward the person the arm can only point along a line out from its base (5 joints, no sideways wrist). Let the solver choose the angle there: `move_to(ctx, xyz)` with no approach.
+3. The wrist image is rotated by the wrist roll. Gemini doesn't mind. For MediaPipe, choose a jaw yaw that keeps the face upright.
+4. The arm's rest pose has the fingers almost on the table. Lift straight up before any other move.
+5. SURVEY at (0.17, 0, 0.16), approach (1, 0, -1), sees the plate, bowl, cup and tongs in one frame.
+
 ### Named poses
 
 Poses are positions in metres plus a gripper direction, never hard-coded joint angles. `move_to_pose` solves the joints and `preview_pose` checks reachability first.
@@ -70,10 +78,10 @@ Poses are positions in metres plus a gripper direction, never hard-coded joint a
 |---|---|
 | HOME | Tucked back, out of the way |
 | SURVEY | As high as reachable over the middle of the food zone, camera pointing down. Found at startup. |
-| HOVER(food) | 10 cm above a food. Used both for offering and as the start of picking. |
+| HOVER(food) | 4 cm above a food, pointing down. Used both for offering and as the start of picking. |
 | GRASP(food) | At the food's grasp height |
 | CARRY | Food lifted 15 cm, near the arm |
-| FACE_APPROACH | Food held toward the person, about 25 cm from their face, camera seeing them. Found at startup. |
+| FACE_APPROACH | Food held toward the person, about 10 cm from their face, camera seeing them. Found at startup. |
 | BITE_POINT | 4 to 5 cm in front of the mouth, measured live each feed and kept inside the safety box |
 
 Speeds: up to 1.0 rad/s away from the face. Within 25 cm of the face, 0.25 rad/s, in steps of 2 cm or less. RUA moves each joint rather than the gripper in a straight line, so short steps keep the path close to straight.
@@ -94,10 +102,10 @@ The face is the one exception. Its distance along the ray comes from face size: 
 2. **Lens and orientation.** At SURVEY, photograph, slide the camera exactly 6 cm along +Y and photograph, then slide 6 cm along +X and photograph. Keep the gripper direction fixed during the slides. `phaseCorrelate` on the table area gives the pixel shift per slide. The shift direction gives the image's rotation and mirroring. `focal = shift_px × table_depth / 0.06` gives the focal length, where `table_depth` is the camera's height above Z = 0.
 3. **Scan and heights.** Gemini marks each food in the first photo. For each point, `matchTemplate` finds the same patch in the +Y photo, and `height = cam_height × (1 − table_shift / object_shift)`. One pixel of error is about 4 mm. If a patch can't be matched, use that kind's default height from `poses.py`.
 4. **Coverage.** If Gemini reports food cut off at the image edge, add survey poses 8 cm left and right and merge.
-5. **Face.** Turn toward +Y, find the face with MediaPipe on the wrist frame, compute the mouth XYZ, and set FACE_APPROACH 25 cm in front of it, on the line from the mouth back toward the arm. If no face is found, say "please sit in front of me" and retry every 5 s. The robot never feeds without a measured face, so there's no blind default spot on the real arm.
+5. **Face.** Turn toward +Y, find the face with MediaPipe on the wrist frame, compute the mouth XYZ, and set FACE_APPROACH 10 cm in front of it, on the line from the mouth back toward the arm. If no face is found, say "please sit in front of me" and retry every 5 s. The robot never feeds without a measured face, so there's no blind default spot on the real arm.
 6. **Tongs.** The scan also asks Gemini for the tongs in their stand. Their handle XYZ goes into `fixed.tongs` in the scene map, so nothing is measured by hand.
 
-The default heights (plate top 1.5 cm, bowl rim 5 cm, cup rim 9 cm) and the default poses in `poses.py` are fallbacks and the sim's values only.
+The default heights (plate top 1.2 cm, bowl rim 2.5 cm, cup rim 3.5 cm) and the default poses in `poses.py` are fallbacks and the sim's values only.
 
 ### The scene map
 
@@ -119,7 +127,7 @@ Rebuilt by every scan. It's JSON, shared by everyone:
 1. **Waiting.** The arm sits at SURVEY. It scans on arrival and again every 15 s. Gemini call 1 (detect): photo in, labels and points out. The geometry produces the scene map. Gemini call 2 (plan): the scene map as text in, offer order, a line for each offer and a greeting out.
 2. **Start.** The laptop sees the mouth held open for 0.5 s. The greeting is spoken.
 3. **Offer.** For each food in Gemini's order: move to HOVER(food), speak its line, hold for 3 s. A mouth close-then-open during that hold picks it. If a full round passes with no pick, return to waiting.
-4. **Pick (food owner's skill).** From HOVER, drop to 8 cm, stop, take a close-up. Gemini points at the food again, and the same geometry gives a small XY correction. Descend slowly to GRASP. Jev answers "between the jaws?" from the wrist frame, and on yes the gripper closes. Lift to CARRY. Jev answers "held?". On no, retry once, then return to SURVEY.
+4. **Pick (food owner's skill).** At HOVER, stop and take a close-up. Gemini points at the food again, and the same geometry gives a small XY correction. Descend slowly to GRASP. Jev answers "between the jaws?" from the wrist frame, and on yes the gripper closes. Lift to CARRY. Jev answers "held?". On no, retry once, then return to SURVEY.
 5. **To the face.** Move to FACE_APPROACH and stop. Find the face in the wrist frame and compute BITE_POINT. If no face is found, or BITE_POINT falls outside the safety box, wait up to 5 s and look again, then give up, say so, and go back with the food.
 6. **Approach.** Move slowly in 2 cm steps. Look again halfway and recompute BITE_POINT.
 7. **Bite.** Hold still. It's a bite once the laptop sees the mouth close and Jev ("bitten?") agrees from the wrist frame. Then call the skill's `release`.
@@ -141,6 +149,8 @@ Rebuilt by every scan. It's JSON, shared by everyone:
 pyproject.toml            hebbian-rua==0.1.11, mujoco, opencv-python, numpy, mediapipe, google-genai, httpx
 profiles/team.toml        station profile with the tuned gripper force
 common/
+  ctx.py                  Ctx and connect(): station, lease, enabled arm, wrist camera name
+  motion.py               move_to (preview-checked), gripper, settle, wrist_jpeg, tool_xyz
   poses.py                pose targets, speeds, default heights, safety box
   camera_model.py         joint angles -> wrist camera pose (MuJoCo model)
   geometry.py             pixel -> ray -> XYZ, face distance from eye gap
@@ -157,8 +167,11 @@ face/
   locate.py               face_xyz(ctx) -> mouth XYZ or None (wrist camera)
 main.py                   state machine: WAIT -> OFFER -> PICK -> FEED -> WAIT
 sim/                      RUA MuJoCo example plus the food table, tongs and head
+  start.sh                starts the station and the sim (--viewer for a live window)
+  food_scene.xml          the table scene
   truth.py                exact food and face positions from MuJoCo (sim only)
 tools/try_part.py         runs one part on its own
+tests/                    uv run pytest
 ```
 
 `ctx` holds the lease arm, the station client, the wrist camera name and the current scene map. Every function that moves the arm uses the speeds in `poses.py`.

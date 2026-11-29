@@ -1,0 +1,76 @@
+import json
+import time
+
+import pytest
+
+from common.scene_map import SceneMap, from_sim_truth
+from sim import truth
+
+STATE = {
+    "bodies": {
+        "grape_1": [0.19, 0.05, 0.021],
+        "grape_2": [0.21, 0.07, 0.021],
+        "melon_cube_1": [0.22, 0.045, 0.021],
+        "fry_1": [0.141, -0.079, 0.037],
+        "chip_1": [0.228, -0.05, 0.006],
+        "tongs": [0.12, -0.15, 0.023],
+    },
+    "mouth": [0.042, 0.248, 0.255],
+    "mouth_open": True,
+    "bite_count": 2,
+}
+
+
+@pytest.fixture
+def sim_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("HEBBIAN_SIM_DIR", str(tmp_path))
+    (tmp_path / "sim_state.json").write_text(json.dumps({**STATE, "time": time.time()}))
+    return tmp_path
+
+
+def test_food_xyz_by_label(sim_dir):
+    assert truth.food_xyz("grape") == [(0.19, 0.05, 0.021), (0.21, 0.07, 0.021)]
+    assert truth.food_xyz("melon_cube") == [(0.22, 0.045, 0.021)]
+    assert truth.food_xyz("tongs") == [(0.12, -0.15, 0.023)]
+
+
+def test_face_and_keys(sim_dir):
+    assert truth.face_xyz() == (0.042, 0.248, 0.255)
+    assert truth.mouth_open() is True
+    assert truth.bite_count() == 2
+
+
+def test_unknown_label_is_rejected(sim_dir):
+    with pytest.raises(ValueError):
+        truth.food_xyz("banana")
+
+
+def test_stale_state_is_rejected(sim_dir):
+    (sim_dir / "sim_state.json").write_text(json.dumps({**STATE, "time": time.time() - 10}))
+    with pytest.raises(RuntimeError, match="stale"):
+        truth.bodies()
+
+
+def test_missing_state_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("HEBBIAN_SIM_DIR", str(tmp_path))
+    with pytest.raises(RuntimeError, match="start.sh"):
+        truth.bodies()
+
+
+def test_scene_map_from_truth(sim_dir):
+    scene = from_sim_truth()
+    assert [(f.label, f.kind) for f in scene.foods] == [
+        ("grape", "fruit"),
+        ("grape", "fruit"),
+        ("melon_cube", "fruit"),
+        ("fry", "fry"),
+        ("chip", "chip"),
+    ]
+    assert len({f.id for f in scene.foods}) == 5
+    assert scene.fixed == {"mouth": (0.042, 0.248, 0.255), "tongs": (0.12, -0.15, 0.023)}
+    assert [f.label for f in scene.of_kind("fruit")] == ["grape", "grape", "melon_cube"]
+
+
+def test_scene_map_json_round_trip(sim_dir):
+    scene = from_sim_truth()
+    assert SceneMap.from_json(scene.to_json()) == scene

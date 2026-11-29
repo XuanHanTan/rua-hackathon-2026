@@ -1,0 +1,58 @@
+"""Exact positions from the running MuJoCo scene, for testing parts before the camera code exists.
+
+Reads the JSON the simulator writes every 0.1 s. Standard library only, so any part can import it.
+"""
+
+import json
+import os
+import time
+from pathlib import Path
+
+Vec3 = tuple[float, float, float]
+
+LABELS = ("grape", "melon_cube", "fry", "chip", "tongs")
+STALE_SECONDS = 2.0
+
+
+def state_path() -> Path:
+    return Path(os.environ.get("HEBBIAN_SIM_DIR", "/tmp/hebbian-station")) / "sim_state.json"
+
+
+def read_state() -> dict:
+    path = state_path()
+    if not path.is_file():
+        raise RuntimeError(f"{path} is missing. Start the sim with sim/start.sh first.")
+    state = json.loads(path.read_text())
+    if time.time() - state["time"] > STALE_SECONDS:
+        raise RuntimeError(f"{path} is stale. Is the sim still running?")
+    return state
+
+
+def bodies() -> dict[str, Vec3]:
+    return {name: tuple(xyz) for name, xyz in read_state()["bodies"].items()}
+
+
+def label_of(body_name: str) -> str:
+    return body_name if body_name == "tongs" else body_name.rsplit("_", 1)[0]
+
+
+def food_xyz(label: str) -> list[Vec3]:
+    """Centre of every body with this label, e.g. food_xyz("grape"), sorted by body name."""
+    if label not in LABELS:
+        raise ValueError(f"Unknown label {label!r}; choose from {LABELS}")
+    return [xyz for name, xyz in sorted(bodies().items()) if label_of(name) == label]
+
+
+def face_xyz() -> Vec3:
+    """The mouth of the sim's head."""
+    return tuple(read_state()["mouth"])
+
+
+def mouth_open() -> bool:
+    """Toggled by the space bar in the live sim window."""
+    return bool(read_state()["mouth_open"])
+
+
+def bite_count() -> int:
+    """Goes up by one each time B is pressed in the live sim window."""
+    return int(read_state()["bite_count"])
