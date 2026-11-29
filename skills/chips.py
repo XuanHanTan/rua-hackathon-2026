@@ -509,8 +509,6 @@ async def _line_up(ctx: Ctx, edge, pan_axis, label: str = "chip") -> tuple[Pinch
             break
         depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
         move = nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, sideways_of(edge, pan_axis))
-        if not _in_sim(ctx):
-            move = -move  # the real wrist image is mirrored against the model in the scoop pose
         moved = tuple(float(v) for v in np.asarray(edge) + move)
         moved_grip = await _scoop_for(ctx, moved, pan_axis)
         if moved_grip is None:
