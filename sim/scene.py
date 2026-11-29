@@ -17,6 +17,11 @@ WRIST_CAMERA_POSITION = (0.0, 0.0, 0.016)
 WRIST_CAMERA_QUATERNION = (0.0, 1.0, 0.0, 0.0)
 WRIST_CAMERA_FIELD_OF_VIEW_DEGREES = 75.0
 
+# The venue arm's jaw travel (arms/5CBC432354/setup.toml), narrower than the model's -0.17 to 1.75 rad.
+# The moving finger swings about 90 degrees from closed to fully open, as on the hardware.
+GRIPPER_JOINT = "gripper"
+GRIPPER_RANGE_RADIANS = (-0.142525731030399, 1.4359404997039258)
+
 
 # Keep simulated saturation below the trip threshold, including float32 rounding.
 SIMULATED_EFFORT_HEADROOM = 0.99
@@ -94,6 +99,7 @@ def compile_scene(
             config.lower_limits,
             config.upper_limits,
         )
+        apply_gripper_stops(arm_spec)
         frame.attach_body(arm_spec.worldbody.first_body(), scene_name(arm, ""), "")
     model = spec.compile()
     model.opt.timestep = settings.timestep_seconds
@@ -139,6 +145,17 @@ def apply_joint_stops(
         joint.range = [low, high]
         actuator.ctrllimited = mujoco.mjtLimited.mjLIMITED_TRUE
         actuator.ctrlrange = [low, high]
+
+
+def apply_gripper_stops(arm_spec: mujoco.MjSpec) -> None:
+    joint = arm_spec.joint(GRIPPER_JOINT)
+    actuator = arm_spec.actuator(GRIPPER_JOINT)
+    if joint is None or actuator is None:
+        return
+    joint.limited = mujoco.mjtLimited.mjLIMITED_TRUE
+    joint.range = list(GRIPPER_RANGE_RADIANS)
+    actuator.ctrllimited = mujoco.mjtLimited.mjLIMITED_TRUE
+    actuator.ctrlrange = list(GRIPPER_RANGE_RADIANS)
 
 
 def build_scene(
