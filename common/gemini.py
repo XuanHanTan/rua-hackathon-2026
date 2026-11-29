@@ -34,6 +34,29 @@ point at the two ends of its highest, raised edge and at the middle of the chip.
 Answer with JSON: {"chips": [{"edge": [[y, x], [y, x]], "middle": [y, x]}, ...]} with y and x from 0
 to 1000, or {"chips": []} if none lean."""
 
+SCOOP_PROMPT = """This photo is from a camera on a robot arm's gripper, looking at a plate of chips (Doritos).
+The gripper's two white fingers are closed together at the bottom of the photo.
+The robot will slide a finger under the edge of one chip, coming from the side nearest the camera.
+1. Choose a chip on top of the pile whose edge nearest the camera sticks out over the chips or plate
+   below it, and point at the middle of that edge.
+2. Point at the very tip of the gripper's closed fingers.
+Answer with JSON: {"edge": [y, x], "tip": [y, x]} with y and x from 0 to 1000; use null for "edge"
+if there is no such chip and for "tip" if the fingertips aren't visible."""
+
+CATCH_PROMPT = """This photo is from a camera on a robot arm's gripper. The gripper's two white fingers are
+closed at the bottom of the photo, pointing away from the camera, a few cm short of a plate of chips.
+Next the gripper will open, move straight ahead along its fingers by about 5 cm, then close. The lower
+finger is meant to slide under the near edge of a chip that sticks out, so the chip ends up pinched
+between the fingers.
+Will it catch a chip that way? Point at the very tip of the closed fingers, and at the middle of the
+chip edge it should slide under (the best one to aim for).
+Answer with JSON: {"will_catch": true or false, "tip": [y, x], "edge": [y, x], "why": "a few words"},
+y and x from 0 to 1000; null for a point you can't see."""
+
+HOLDING_PROMPT = """This photo is from a camera on a robot arm's gripper; its two white fingers are at the bottom.
+Is a chip (Dorito) held between the gripper's fingers right now?
+Answer with JSON: {"holding": true or false}."""
+
 POINT_PROMPT = """This photo is from a camera on a robot arm's gripper, looking down at food.
 Point at the {label} that is easiest to pick up from above: for a chip, choose one that leans up
 off the pile, not one lying flat, and point at the middle of its highest part.
@@ -138,6 +161,34 @@ def point(jpeg: bytes, label: str) -> tuple[int, int] | None:
 def leaning_chips(jpeg: bytes) -> list[dict]:
     """Up to 4 leaning chips in a close-up, each {"edge": [two [y, x]], "middle": [y, x]}, 0 to 1000."""
     return parse_leaning_chips(_ask(jpeg, LEANING_PROMPT))
+
+
+def scoop_marks(jpeg: bytes) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+    """Gemini's [y, x] points (0 to 1000): the overhanging near edge of a chip to slide under, and the
+    tip of the gripper's closed fingers. Either is None if Gemini can't find it."""
+    raw = _ask(jpeg, SCOOP_PROMPT)
+    if not isinstance(raw, dict):
+        return None, None
+    return _valid_point(raw.get("edge")), _valid_point(raw.get("tip"))
+
+
+def will_catch(jpeg: bytes) -> dict:
+    """Gemini's judgement from a close-up: {"will_catch": bool, "tip": [y, x] or None, "edge": [y, x] or
+    None, "why": str}, points 0 to 1000."""
+    raw = _ask(jpeg, CATCH_PROMPT)
+    raw = raw if isinstance(raw, dict) else {}
+    return {
+        "will_catch": raw.get("will_catch") is True,
+        "tip": _valid_point(raw.get("tip")),
+        "edge": _valid_point(raw.get("edge")),
+        "why": str(raw.get("why", "")),
+    }
+
+
+def holding(jpeg: bytes) -> bool:
+    """Gemini's yes or no: is a chip held between the gripper's fingers in this wrist photo?"""
+    raw = _ask(jpeg, HOLDING_PROMPT)
+    return isinstance(raw, dict) and raw.get("holding") is True
 
 
 def detector(image: np.ndarray) -> list[Sighting]:

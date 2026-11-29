@@ -142,3 +142,36 @@ def test_a_chip_from_its_edge_and_middle_leans_toward_its_edge():
 def test_a_chip_lean_is_clamped_to_what_can_be_pinched():
     _, normal = chips.chip_from_edge((0.26, 0.0, 0.02), (0.24, 0.0, 0.02))  # measured flat
     assert math.degrees(chips.tilt_of(normal)) == pytest.approx(math.degrees(chips.MIN_TILT))
+
+
+def test_a_scoop_puts_the_fixed_finger_under_the_edge_and_the_tips_past_it():
+    edge = (0.24, 0.0, 0.02)
+    approach = chips.approach_for(math.radians(50), edge)
+    down = np.array([0.0, 0.0, -1.0])
+    closing = down - (down @ approach) * approach
+    closing /= np.linalg.norm(closing)
+    grip = chips.scoop(edge, approach, closing)
+    x, z = grip.rotation[:, 0], grip.rotation[:, 2]
+    assert z == pytest.approx(approach)
+    assert x[2] < 0  # the fixed finger is below
+    fixed_face = np.asarray(grip.xyz) + chips.FIXED_FINGER_FACE * x
+    # The fixed finger's face passes just under the edge, and the tips go SCOOP_DEPTH past it.
+    assert float((fixed_face - np.asarray(edge)) @ x) == pytest.approx(chips.SCOOP_CLEARANCE)
+    assert float((np.asarray(grip.xyz) - np.asarray(edge)) @ z) == pytest.approx(chips.SCOOP_DEPTH)
+
+
+def test_a_nudge_only_moves_sideways():
+    # Camera looking straight down (image right = +X, image up = +Y); sideways is +Y.
+    rotation = np.eye(3)
+    side = chips.sideways_of((0.24, 0.0, 0.02), (0.0, 0.0))
+    assert side == pytest.approx((0.0, 1.0, 0.0))
+    up = chips.nudge((240, 320), (140, 320), focal=500.0, depth=0.05, camera_rotation=rotation, sideways=side)
+    assert up == pytest.approx((0.0, 0.01, 0.0))  # 100 px at 5 cm deep and 500 px focal is 1 cm
+    across = chips.nudge((240, 320), (240, 420), focal=500.0, depth=0.05, camera_rotation=rotation, sideways=side)
+    assert across == pytest.approx((0.0, 0.0, 0.0))  # along the reach: the scoop covers that
+
+
+def test_a_nudge_is_capped():
+    side = (0.0, 1.0, 0.0)
+    move = chips.nudge((5000, 0), (0, 0), focal=500.0, depth=0.05, camera_rotation=np.eye(3), sideways=side)
+    assert np.linalg.norm(move) == pytest.approx(chips.MAX_NUDGE)
