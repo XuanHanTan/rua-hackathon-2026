@@ -5,6 +5,7 @@ point(). Points are [y, x], 0 to 1000 of the image; detector() turns them into p
 """
 
 import json
+import math
 import time
 from dataclasses import dataclass
 from functools import cache
@@ -83,7 +84,7 @@ def _valid_point(point) -> tuple[int, int] | None:
     if not isinstance(point, (list, tuple)) or len(point) != 2:
         return None
     y, x = point
-    if not all(isinstance(v, (int, float)) and 0 <= v <= 1000 for v in (y, x)):
+    if not all(type(v) in (int, float) and 0 <= v <= 1000 for v in (y, x)):
         return None
     return int(y), int(x)
 
@@ -94,7 +95,7 @@ def parse_detections(raw: list) -> list[Detection]:
     for item in raw if isinstance(raw, list) else []:
         label = item.get("label") if isinstance(item, dict) else None
         point = _valid_point(item.get("point")) if isinstance(item, dict) else None
-        if label in KINDS and point is not None:
+        if isinstance(label, str) and label in KINDS and point is not None:
             detections.append(Detection(label, KINDS[label], point))
     return detections
 
@@ -114,6 +115,8 @@ def parse_leaning_chips(raw: dict) -> list[dict]:
         middle = _valid_point(chip.get("middle"))
         if None not in edge and middle is not None:
             parsed.append({"edge": edge, "middle": middle})
+            if len(parsed) == 4:
+                break
     return parsed
 
 
@@ -179,11 +182,19 @@ def will_catch(jpeg: bytes, label: str = "chip") -> dict:
     None, "why": str}, points 0 to 1000."""
     raw = _ask(jpeg, CATCH_PROMPT.format(label=label.replace("_", " ")))
     raw = raw if isinstance(raw, dict) else {}
+    shift = raw.get("move_left_cm")
+    # JSON booleans, non-finite floats and unrepresentable integers are not offsets.
+    try:
+        shift = float(shift) if type(shift) in (int, float) else None
+    except OverflowError:
+        shift = None
+    if shift is not None and not math.isfinite(shift):
+        shift = None
     return {
         "will_catch": raw.get("will_catch") is True,
         "tip": _valid_point(raw.get("tip")),
         "edge": _valid_point(raw.get("edge")),
-        "move_left_cm": float(raw["move_left_cm"]) if isinstance(raw.get("move_left_cm"), (int, float)) else None,
+        "move_left_cm": shift,
         "why": str(raw.get("why", "")),
     }
 

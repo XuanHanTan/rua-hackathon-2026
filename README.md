@@ -30,6 +30,10 @@ To see what the wrist camera sees:
 cd sim && uv run hebbian-rua camera snapshot sim_wrist --out wrist.jpg
 ```
 
+## Camera privacy
+
+The live-feed dashboard (`uv run python -m tools.live_feed`) listens on loopback only because it streams unauthenticated camera images. Do not expose it through a reverse proxy or tunnel without access controls and consent from anyone in view. Wrist images sent to Gemini leave the local machine; review the provider's data settings before recording people or using the real arm. Review captured images before committing them to a public repository.
+
 ## Try your part
 
 ```sh

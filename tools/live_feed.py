@@ -131,6 +131,7 @@ def make_handler(watcher: MouthWatcher, wrist: WristPoller):
             if self.path in ("/webcam.mjpg", "/wrist.mjpg"):
                 self.send_response(200)
                 self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 try:
                     while True:
@@ -163,14 +164,16 @@ def main() -> None:
     watcher.start()
     wrist = WristPoller(args.station)
     wrist.start()
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(watcher, wrist))
+    # Both camera streams are unauthenticated; do not expose them to the LAN.
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(watcher, wrist))
     print(f"Live feed running at http://127.0.0.1:{args.port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        server.shutdown()
+        # serve_forever has already returned; shutdown from this thread is unnecessary.
+        server.server_close()
         wrist.stop()
         watcher.stop()
 

@@ -5,11 +5,15 @@ import json
 import socket
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 FRAME_TIMEOUT_SECONDS = 5.0
+CLIENT_IDLE_TIMEOUT_SECONDS = 15.0
+MAX_CLIENTS = 16
+MAX_REQUEST_BYTES = 4096
 CAMERA_SOCKET_NAME = "scene.camera.sock"
 
 
@@ -27,8 +31,9 @@ class CameraServer:
     ) -> None:
         self.names = list(names)
         self._render = render
-        self._pending: list[_Request] = []
+        self._pending: deque[_Request] = deque()
         self._lock = threading.Lock()
+        self._client_slots = threading.BoundedSemaphore(MAX_CLIENTS)
         self._last_step: float | None = None
         path.unlink(missing_ok=True)
         self._listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -43,7 +48,7 @@ class CameraServer:
             self._last_step = time.monotonic()
             if not self._pending:
                 return
-            request = self._pending.pop(0)
+            request = self._pending.popleft()
         try:
             request.jpeg = self._render(request.camera)
         except Exception as error:  # reported to the requester, not fatal
@@ -59,14 +64,43 @@ class CameraServer:
                 connection, _ = self._listener.accept()
             except OSError:
                 return
-            threading.Thread(
-                target=self._serve, args=(connection,), daemon=True
-            ).start()
+            if not self._client_slots.acquire(blocking=False):
+                connection.close()
+                continue
+            try:
+                threading.Thread(
+                    target=self._serve_client, args=(connection,), daemon=True
+                ).start()
+            except Exception:
+                connection.close()
+                self._client_slots.release()
+                raise
+
+    def _serve_client(self, connection: socket.socket) -> None:
+        try:
+            connection.settimeout(CLIENT_IDLE_TIMEOUT_SECONDS)
+            self._serve(connection)
+        except OSError:
+            # Disconnected or idle client; other requests must remain unaffected.
+            pass
+        finally:
+            connection.close()
+            self._client_slots.release()
 
     def _serve(self, connection: socket.socket) -> None:
         with connection, connection.makefile("rwb") as stream:
-            for line in stream:
-                request = json.loads(line)
+            while True:
+                line = stream.readline(MAX_REQUEST_BYTES + 1)
+                if not line:
+                    return
+                if len(line) > MAX_REQUEST_BYTES or not line.endswith(b"\n"):
+                    return
+                try:
+                    request = json.loads(line)
+                except (ValueError, RecursionError):
+                    return
+                if not isinstance(request, dict):
+                    return
                 if request.get("list"):
                     with self._lock:
                         last_step = self._last_step

@@ -50,3 +50,29 @@ def test_parse_leaning_chips_needs_an_edge_and_a_middle():
     ]}
     assert gemini.parse_leaning_chips(raw) == [{"edge": [(100, 200), (120, 260)], "middle": (180, 230)}]
     assert gemini.parse_leaning_chips({}) == []
+
+
+@pytest.mark.parametrize("label", [[], {}, True, 1, None])
+def test_parse_detections_drops_non_string_labels(label):
+    assert gemini.parse_detections([{"label": label, "point": [1, 2]}]) == []
+
+
+@pytest.mark.parametrize("coordinate", [True, False, float("nan"), float("inf"), -float("inf")])
+def test_parse_point_drops_invalid_numbers(coordinate):
+    assert gemini.parse_point({"point": [coordinate, 20]}) is None
+
+
+@pytest.mark.parametrize("offset", [True, "3", float("nan"), float("inf"), -float("inf"), 10 ** 400])
+def test_will_catch_drops_invalid_offsets(monkeypatch, offset):
+    monkeypatch.setattr(gemini, "_ask", lambda *args: {"move_left_cm": offset})
+    assert gemini.will_catch(b"")["move_left_cm"] is None
+
+
+def test_will_catch_preserves_finite_offset(monkeypatch):
+    monkeypatch.setattr(gemini, "_ask", lambda *args: {"move_left_cm": -2.5})
+    assert gemini.will_catch(b"")["move_left_cm"] == -2.5
+
+
+def test_leaning_chips_caps_response_at_four():
+    chip = {"edge": [[10, 20], [30, 40]], "middle": [20, 30]}
+    assert len(gemini.parse_leaning_chips({"chips": [chip] * 10})) == 4
