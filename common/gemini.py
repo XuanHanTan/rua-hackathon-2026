@@ -48,9 +48,11 @@ closed at the bottom of the photo, pointing away from the camera, a few cm short
 Next the gripper will open, move straight ahead along its fingers by about 5 cm, then close. The lower
 finger is meant to slide under or beside one {label} so it ends up pinched between the fingers.
 Will it catch a {label} that way? Point at the very tip of the closed fingers, and at the spot on the
-{label} it should grab (the best one to aim for).
-Answer with JSON: {{"will_catch": true or false, "tip": [y, x], "edge": [y, x], "why": "a few words"}},
-y and x from 0 to 1000; null for a point you can't see."""
+{label} it should grab (the best one to aim for). If it won't catch, estimate how many centimetres the
+gripper should shift sideways to line up with that spot: positive to the left as seen in this photo,
+negative to the right.
+Answer with JSON: {{"will_catch": true or false, "move_left_cm": number, "tip": [y, x], "edge": [y, x],
+"why": "a few words"}}, y and x from 0 to 1000; null for anything you can't see."""
 
 HOLDING_PROMPT = """This photo is from a camera on a robot arm's gripper; its two white fingers are at the bottom.
 Is a {label} held between the gripper's fingers right now?
@@ -180,6 +182,7 @@ def will_catch(jpeg: bytes, label: str = "chip") -> dict:
         "will_catch": raw.get("will_catch") is True,
         "tip": _valid_point(raw.get("tip")),
         "edge": _valid_point(raw.get("edge")),
+        "move_left_cm": float(raw["move_left_cm"]) if isinstance(raw.get("move_left_cm"), (int, float)) else None,
         "why": str(raw.get("why", "")),
     }
 

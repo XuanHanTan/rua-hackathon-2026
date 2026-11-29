@@ -501,14 +501,22 @@ async def _line_up(ctx: Ctx, edge, pan_axis, label: str = "chip") -> tuple[Pinch
         frame = await capture(ctx)
         size = frame.image.shape[:2]
         ok, jpeg = cv2.imencode(".jpg", frame.image)
-        verdict = gemini.will_catch(jpeg.tobytes(), label) if ok else {"will_catch": False, "tip": None, "edge": None, "why": ""}
+        verdict = gemini.will_catch(jpeg.tobytes(), label) if ok else {"will_catch": False, "tip": None, "edge": None, "move_left_cm": None, "why": ""}
         print(f"chips: will it catch? {verdict['will_catch']} ({verdict['why']})")
         if verdict["will_catch"]:
             return grip, start, True
-        if verdict["tip"] is None or verdict["edge"] is None:
+        side = sideways_of(edge, pan_axis)
+        if verdict["move_left_cm"] is not None:
+            # Gemini's own estimate. Left in the photo is the camera's -x; take its part across the reach.
+            toward = -float(frame.rotation[:, 0] @ side)
+            metres = math.copysign(min(abs(verdict["move_left_cm"]) / 100, MAX_NUDGE), verdict["move_left_cm"])
+            move = metres * math.copysign(1.0, toward) * side
+            print(f"chips: Gemini says move {verdict['move_left_cm']:+.1f} cm (left in the photo is +)")
+        elif verdict["tip"] is not None and verdict["edge"] is not None:
+            depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
+            move = nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, side)
+        else:
             break
-        depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
-        move = nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, sideways_of(edge, pan_axis))
         moved = tuple(float(v) for v in np.asarray(edge) + move)
         moved_grip = await _scoop_for(ctx, moved, pan_axis)
         if moved_grip is None:
