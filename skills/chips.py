@@ -373,7 +373,7 @@ async def _candidates(ctx: Ctx, food: Food, pan_axis) -> list[Chip]:
     return ([chip] if chip is not None else []) + [(food.xyz, normal) for normal in guessed_normals(food.xyz)]
 
 
-async def _held(ctx: Ctx, before: dict[str, Vec3]) -> bool:
+async def _held(ctx: Ctx, before: dict[str, Vec3], label: str = "chip") -> bool:
     opening = (await ctx.station.arm(ctx.arm_name).state()).gripper_opening
     if _in_sim(ctx):
         rose = lifted(before, {n: c[0] for n, c in _sim_chips().items()})
@@ -383,7 +383,7 @@ async def _held(ctx: Ctx, before: dict[str, Vec3]) -> bool:
     try:
         held = jev.held(jpeg) >= 0.5
     except NotImplementedError:
-        held = gemini.holding(jpeg)
+        held = gemini.holding(jpeg, label)
     print(f"chips: jaws at {opening:.3f}; held={held}")
     return held
 
@@ -483,7 +483,7 @@ def sideways_of(point, pan_axis) -> np.ndarray:
     return np.array([-out[1], out[0], 0.0])
 
 
-async def _line_up(ctx: Ctx, edge, pan_axis) -> tuple[Pinch | None, tuple | None, bool]:
+async def _line_up(ctx: Ctx, edge, pan_axis, label: str = "chip") -> tuple[Pinch | None, tuple | None, bool]:
     """Go to the start of a scoop at `edge`, ask Gemini whether going in will catch a chip, and nudge
     the target (with a fresh reachable scoop each time) until it says yes. Returns the scoop, its
     start, and whether Gemini said it will catch."""
@@ -501,7 +501,7 @@ async def _line_up(ctx: Ctx, edge, pan_axis) -> tuple[Pinch | None, tuple | None
         frame = await capture(ctx)
         size = frame.image.shape[:2]
         ok, jpeg = cv2.imencode(".jpg", frame.image)
-        verdict = gemini.will_catch(jpeg.tobytes()) if ok else {"will_catch": False, "tip": None, "edge": None, "why": ""}
+        verdict = gemini.will_catch(jpeg.tobytes(), label) if ok else {"will_catch": False, "tip": None, "edge": None, "why": ""}
         print(f"chips: will it catch? {verdict['will_catch']} ({verdict['why']})")
         if verdict["will_catch"]:
             return grip, start, True
@@ -528,7 +528,7 @@ async def _scoop_pick(ctx: Ctx, food: Food, pan_axis) -> bool:
     out = np.asarray(food.xyz[:2], dtype=float) - np.asarray(pan_axis[:2], dtype=float)
     out /= np.linalg.norm(out)
     aim = (food.xyz[0] + SCOOP_FORWARD * out[0], food.xyz[1] + SCOOP_FORWARD * out[1], SCOOP_EDGE_HEIGHT)
-    grip, start, catches = await _line_up(ctx, aim, pan_axis)
+    grip, start, catches = await _line_up(ctx, aim, pan_axis, food.label)
     if not catches:
         print("chips: Gemini doesn't think it will catch a chip; not going in")
         return False
@@ -539,7 +539,7 @@ async def _scoop_pick(ctx: Ctx, food: Food, pan_axis) -> bool:
     await gripper(ctx, GRIP_OPENING)
     await _move_exact(ctx, start, grip.rotation, SLOW)
     await move_to(ctx, (grip.xyz[0], grip.xyz[1], LIFT_HEIGHT), speed=SLOW)
-    if await _held(ctx, before):
+    if await _held(ctx, before, food.label):
         return True
     await gripper(ctx, SCOOP_OPENING)
     return False

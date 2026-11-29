@@ -44,18 +44,17 @@ Answer with JSON: {"edge": [y, x], "tip": [y, x]} with y and x from 0 to 1000; u
 if there is no such chip and for "tip" if the fingertips aren't visible."""
 
 CATCH_PROMPT = """This photo is from a camera on a robot arm's gripper. The gripper's two white fingers are
-closed at the bottom of the photo, pointing away from the camera, a few cm short of a plate of chips.
+closed at the bottom of the photo, pointing away from the camera, a few cm short of some food ({label}).
 Next the gripper will open, move straight ahead along its fingers by about 5 cm, then close. The lower
-finger is meant to slide under the near edge of a chip that sticks out, so the chip ends up pinched
-between the fingers.
-Will it catch a chip that way? Point at the very tip of the closed fingers, and at the middle of the
-chip edge it should slide under (the best one to aim for).
-Answer with JSON: {"will_catch": true or false, "tip": [y, x], "edge": [y, x], "why": "a few words"},
+finger is meant to slide under or beside one {label} so it ends up pinched between the fingers.
+Will it catch a {label} that way? Point at the very tip of the closed fingers, and at the spot on the
+{label} it should grab (the best one to aim for).
+Answer with JSON: {{"will_catch": true or false, "tip": [y, x], "edge": [y, x], "why": "a few words"}},
 y and x from 0 to 1000; null for a point you can't see."""
 
 HOLDING_PROMPT = """This photo is from a camera on a robot arm's gripper; its two white fingers are at the bottom.
-Is a chip (Dorito) held between the gripper's fingers right now?
-Answer with JSON: {"holding": true or false}."""
+Is a {label} held between the gripper's fingers right now?
+Answer with JSON: {{"holding": true or false}}."""
 
 POINT_PROMPT = """This photo is from a camera on a robot arm's gripper, looking down at food.
 Point at the {label} that is easiest to pick up from above: for a chip, choose one that leans up
@@ -172,10 +171,10 @@ def scoop_marks(jpeg: bytes) -> tuple[tuple[int, int] | None, tuple[int, int] | 
     return _valid_point(raw.get("edge")), _valid_point(raw.get("tip"))
 
 
-def will_catch(jpeg: bytes) -> dict:
+def will_catch(jpeg: bytes, label: str = "chip") -> dict:
     """Gemini's judgement from a close-up: {"will_catch": bool, "tip": [y, x] or None, "edge": [y, x] or
     None, "why": str}, points 0 to 1000."""
-    raw = _ask(jpeg, CATCH_PROMPT)
+    raw = _ask(jpeg, CATCH_PROMPT.format(label=label.replace("_", " ")))
     raw = raw if isinstance(raw, dict) else {}
     return {
         "will_catch": raw.get("will_catch") is True,
@@ -185,9 +184,9 @@ def will_catch(jpeg: bytes) -> dict:
     }
 
 
-def holding(jpeg: bytes) -> bool:
-    """Gemini's yes or no: is a chip held between the gripper's fingers in this wrist photo?"""
-    raw = _ask(jpeg, HOLDING_PROMPT)
+def holding(jpeg: bytes, label: str = "chip") -> bool:
+    """Gemini's yes or no: is this food held between the gripper's fingers in this wrist photo?"""
+    raw = _ask(jpeg, HOLDING_PROMPT.format(label=label.replace("_", " ")))
     return isinstance(raw, dict) and raw.get("holding") is True
 
 
