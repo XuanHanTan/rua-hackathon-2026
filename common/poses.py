@@ -31,7 +31,9 @@ SURVEY_CANDIDATES = (
 )
 SURVEY = SURVEY_CANDIDATES[0]
 CARRY = Pose((0.18, 0.06, 0.18))
-FACE_APPROACH = Pose((0.04, 0.155, 0.26))
+# Pointing toward the seat on the arm's left, tilted up a little, so the wrist camera sees a seated face;
+# found on the venue arm (the solver's own angle looked at the person's chest).
+FACE_APPROACH = Pose((0.04, 0.155, 0.28), (0.0, 1.0, 0.3))
 # Where tools/try_part.py releases food when no face is involved.
 AIR = Pose((0.15, 0.12, 0.18))
 

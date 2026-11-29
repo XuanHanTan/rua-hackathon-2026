@@ -85,7 +85,8 @@ async def try_food(ctx: Ctx, report: Report, part: str, food: Food, webcam: int 
             watcher.start()
             try:
                 feed = importlib.import_module("skills.feed")
-                await report.part("skills.feed.feed", feed.feed(ctx, skill, watcher))
+                # The spec's 4 to 5 cm in front of the mouth, not feed()'s closer default.
+                await report.part("skills.feed.feed", feed.feed(ctx, skill, watcher, standoff=poses.BITE_STANDOFF))
             finally:
                 watcher.stop()
         await report.move("HOME", move_to(ctx, poses.HOME))
