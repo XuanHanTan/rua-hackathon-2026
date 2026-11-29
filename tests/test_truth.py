@@ -15,6 +15,14 @@ STATE = {
         "chip_1": [0.228, -0.05, 0.006],
         "tongs": [0.12, -0.15, 0.023],
     },
+    "axes": {
+        "grape_1": [0.0, 1.0, 0.0],
+        "grape_2": [0.0, 0.0, 1.0],
+        "melon_cube_1": [0.0, 0.0, 1.0],
+        "fry_1": [0.0, 0.0, -1.0],
+        "chip_1": [0.0, 0.0, 1.0],
+        "tongs": [0.0, 0.0, 1.0],
+    },
     "mouth": [0.042, 0.248, 0.255],
     "mouth_open": True,
     "bite_count": 2,
@@ -32,6 +40,18 @@ def test_food_xyz_by_label(sim_dir):
     assert truth.food_xyz("grape") == [(0.19, 0.05, 0.021), (0.21, 0.07, 0.021)]
     assert truth.food_xyz("melon_cube") == [(0.22, 0.045, 0.021)]
     assert truth.food_xyz("tongs") == [(0.12, -0.15, 0.023)]
+
+
+def test_top_xyz_is_the_top_of_each_item(sim_dir):
+    assert truth.top_xyz("grape") == [pytest.approx((0.19, 0.05, 0.030)), pytest.approx((0.21, 0.07, 0.030))]
+    assert truth.top_xyz("fry") == [pytest.approx((0.141, -0.079, 0.0695))]
+
+
+def test_a_leaning_fry_tops_out_along_its_own_axis(sim_dir, monkeypatch):
+    state = json.loads((sim_dir / "sim_state.json").read_text())
+    state["axes"]["fry_1"] = [0.6, 0.0, 0.8]
+    (sim_dir / "sim_state.json").write_text(json.dumps(state))
+    assert truth.top_xyz("fry") == [pytest.approx((0.141 + 0.0195, -0.079, 0.037 + 0.026))]
 
 
 def test_face_and_keys(sim_dir):
@@ -67,8 +87,9 @@ def test_scene_map_from_truth(sim_dir):
         ("chip", "chip"),
     ]
     assert len({f.id for f in scene.foods}) == 5
-    assert scene.fixed == {"mouth": (0.042, 0.248, 0.255), "tongs": (0.12, -0.15, 0.023)}
+    assert scene.fixed == {"mouth": (0.042, 0.248, 0.255), "tongs": pytest.approx((0.12, -0.15, 0.026))}
     assert [f.label for f in scene.of_kind("fruit")] == ["grape", "grape", "melon_cube"]
+    assert scene.foods[0].xyz == pytest.approx((0.19, 0.05, 0.030))  # tops, like scan()
 
 
 def test_scene_map_json_round_trip(sim_dir):

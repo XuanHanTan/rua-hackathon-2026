@@ -15,16 +15,26 @@ class Pose:
     xyz: Vec3
     # "down", "forward", a world direction (x, y, z), or None to let the solver choose.
     approach: str | Vec3 | None = None
+    # Jaw yaw in radians (it also rolls the wrist image); None lets motion.reachable pick one.
+    jaw_yaw: float | None = None
 
 
 HOME = Pose((0.14, 0.0, 0.20))
-SURVEY = Pose((0.17, 0.0, 0.16), (1.0, 0.0, -1.0))  # wrist camera sees plate, bowl, cup and tongs
+# Survey poses, best first: the wrist camera sees the whole food zone with nothing under the claw.
+# Found with the camera model against the sim scene; startup takes the first the planner can reach.
+SURVEY_CANDIDATES = (
+    Pose((0.17, 0.0, 0.18), (1.0, 0.0, -0.8), 3.18),
+    Pose((0.19, 0.0, 0.18), (1.0, 0.0, -1.0), 3.18),
+    Pose((0.17, 0.0, 0.14), (1.0, 0.0, -1.3), 3.69),
+    Pose((0.17, 0.0, 0.16), (1.0, 0.0, -1.0)),
+)
+SURVEY = SURVEY_CANDIDATES[0]
 CARRY = Pose((0.15, 0.06, 0.18))
 FACE_APPROACH = Pose((0.04, 0.155, 0.26))
 # Where tools/try_part.py releases food when no face is involved.
 AIR = Pose((0.15, 0.12, 0.18))
 
-MOUTH_DEFAULT: Vec3 = (0.042, 0.248, 0.255)
+MOUTH_DEFAULT: Vec3 = (0.05, 0.247, 0.255)
 
 FAST = 1.0  # rad/s, away from the face
 SLOW = 0.25  # rad/s, within NEAR_FACE_RADIUS of the face
@@ -33,11 +43,12 @@ NEAR_FACE_STEP = 0.02
 BITE_STANDOFF = 0.045
 SAFETY_BOX = 0.08
 SETTLE_SECONDS = 0.3
+REST_HEIGHT = 0.05  # jaws lower than this after enabling means the arm is still in its rest pose
 
 HOVER_ABOVE = 0.04  # above the food's top, within the arm's top-down reach
 
 PLATE_TOP = 0.012
 CUP_RIM = 0.035
 BOWL_RIM = 0.025
-# Fallback height of each food kind's centre when it can't be measured.
-DEFAULT_HEIGHT = {"fruit": 0.021, "fry": 0.037, "chip": 0.008}
+# Fallback height of each kind's top when the scan can't measure it.
+DEFAULT_HEIGHT = {"fruit": 0.030, "fry": 0.069, "chip": 0.010, "tongs": 0.026}

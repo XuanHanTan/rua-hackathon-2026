@@ -68,7 +68,8 @@ Keys: `GEMINI_API_KEY` and `TYPESAFE_API_KEY` in `.env`, never committed.
 2. Toward the person the arm can only point along a line out from its base (5 joints, no sideways wrist). Let the solver choose the angle there: `move_to(ctx, xyz)` with no approach.
 3. The wrist image is rotated by the wrist roll. Gemini doesn't mind. For MediaPipe, choose a jaw yaw that keeps the face upright.
 4. The arm's rest pose has the fingers almost on the table. Lift straight up before any other move.
-5. SURVEY at (0.17, 0, 0.16), approach (1, 0, -1), sees the plate, bowl, cup and tongs in one frame.
+5. SURVEY at (0.17, 0, 0.18), approach (1, 0, -0.8), jaw yaw 3.18 sees the plate, bowl, cup and tongs in one frame with nothing under the claw.
+6. The first move out of the rest pose must be slow, or the elbow trips its tracking guard. `common.ctx.connect` does this.
 
 ### Named poses
 
@@ -96,16 +97,17 @@ Every photo that gets measured is taken with the arm fully stopped and 0.3 s of 
 
 The face is the one exception. Its distance along the ray comes from face size: adult eyes are about 6.3 cm apart, so `distance ≈ focal × 0.063 / eye_gap_pixels`.
 
-### Startup self-calibration (about 20 s, automatic)
+### Startup self-calibration (about 30 s, automatic, `common/startup.py`)
 
-1. **Survey height.** Preview SURVEY at 32 cm and drop 1 cm until it's reachable. This uses only the planner, so nothing moves.
-2. **Lens and orientation.** At SURVEY, photograph, slide the camera exactly 6 cm along +Y and photograph, then slide 6 cm along +X and photograph. Keep the gripper direction fixed during the slides. `phaseCorrelate` on the table area gives the pixel shift per slide. The shift direction gives the image's rotation and mirroring. `focal = shift_px × table_depth / 0.06` gives the focal length, where `table_depth` is the camera's height above Z = 0.
-3. **Scan and heights.** Gemini marks each food in the first photo. For each point, `matchTemplate` finds the same patch in the +Y photo, and `height = cam_height × (1 − table_shift / object_shift)`. One pixel of error is about 4 mm. If a patch can't be matched, use that kind's default height from `poses.py`.
-4. **Coverage.** If Gemini reports food cut off at the image edge, add survey poses 8 cm left and right and merge.
-5. **Face.** Turn toward +Y, find the face with MediaPipe on the wrist frame, compute the mouth XYZ, and set FACE_APPROACH 10 cm in front of it, on the line from the mouth back toward the arm. If no face is found, say "please sit in front of me" and retry every 5 s. The robot never feeds without a measured face, so there's no blind default spot on the real arm.
-6. **Tongs.** The scan also asks Gemini for the tongs in their stand. Their handle XYZ goes into `fixed.tongs` in the scene map, so nothing is measured by hand.
+The arm has 5 joints and no sideways wrist, so it can only keep the gripper's angle while moving in the vertical plane through the shoulder. Every multi-view step therefore uses steps along the arm's reach and up or down, plus one small shoulder pan for sideways parallax. Every camera pose comes from the joint angles through the arm model.
 
-The default heights (plate top 1.2 cm, bowl rim 2.5 cm, cup rim 3.5 cm) and the default poses in `poses.py` are fallbacks and the sim's values only.
+1. **Survey pose.** Take the first entry of `poses.SURVEY_CANDIDATES` that the planner says is reachable. Nothing moves. Each candidate is a position, an approach and a jaw yaw (the yaw also rolls the wrist image), chosen with the camera model so the whole food zone is in view with nothing under the claw. The sim uses (0.17, 0, 0.18), approach (1, 0, -0.8), yaw 3.18.
+2. **Lens.** Photograph at SURVEY, after a 3 cm step along the reach, after a 3 cm step down, and after a 0.2 rad pan. Track corners across the photos. `geometry.choose_lens` finds the focal length and image flip under which every corner triangulates consistently, assuming nothing about where the corners are. Most texture sits on food, not the table. Small moves only loosely fix the focal length, so the modelled lens is kept unless the views clearly disagree with it.
+3. **Face.** From FACE_APPROACH, take the same set of views toward the seat, find the mouth in each, and triangulate it. FACE_APPROACH becomes the point 9 cm back from the mouth toward the arm. The mouth finder is passed in: MediaPipe on the real arm, a colour finder in the sim. Without a measured face the robot doesn't feed.
+
+The scan (`scene_map.scan`) repeats the survey views each time. The detector (Gemini on the real arm) marks each item in the first view. Template matching finds it in the others, and the views are triangulated. An item that can't be matched falls back to its kind's default height (`poses.DEFAULT_HEIGHT`). The tongs come out of the same scan into `fixed.tongs`. `scene_map.refine` re-finds a food from a hover pose and corrects its X and Y.
+
+Verified in the sim with `uv run python -m tools.check_scan` against `sim/truth.py`, three fresh runs. Fruit, fries and chips come out within 2 to 8 mm, the mouth within 3 mm, and the tongs within 23 mm (the sim's colour detector takes the middle of a 10 cm object).
 
 ### The scene map
 
@@ -116,7 +118,7 @@ Rebuilt by every scan. It's JSON, shared by everyone:
   "survey": { "height_m": 0.30, "focal_px": 512.0, "image_flip": "none" },
   "fixed": { "face_approach": [0.14, 0.18, 0.22], "mouth_at_startup": [0.12, 0.30, 0.25], "tongs": [0.18, -0.16, 0.08] },
   "foods": [
-    { "id": 1, "label": "grape", "kind": "fruit", "xyz": [0.21, 0.07, 0.02], "pixel": [233, 410] },
+    { "id": 1, "label": "grape", "kind": "fruit", "xyz": [0.21, 0.07, 0.025], "pixel": [233, 410] },
     { "id": 3, "label": "chip", "kind": "chip", "xyz": [0.22, -0.08, 0.05], "pixel": [301, 122] }
   ]
 }
@@ -147,15 +149,16 @@ Rebuilt by every scan. It's JSON, shared by everyone:
 ```
 .env                      GEMINI_API_KEY, TYPESAFE_API_KEY (gitignored)
 pyproject.toml            hebbian-rua==0.1.11, mujoco, opencv-python, numpy, mediapipe, google-genai, httpx
-profiles/team.toml        station profile with the tuned gripper force
+arms/5CBC432354/           the venue arm's RUA calibration (setup.toml, calibration.json)
+real/start.sh             starts the station for the real arm, finding it through arms/
 common/
   ctx.py                  Ctx and connect(): station, lease, enabled arm, wrist camera name
-  motion.py               move_to (preview-checked), gripper, settle, wrist_jpeg, tool_xyz
+  motion.py               move_to (preview-checked), slide, pan, gripper, settle, wrist_jpeg, tool_xyz
   poses.py                pose targets, speeds, default heights, safety box
-  camera_model.py         joint angles -> wrist camera pose (MuJoCo model)
-  geometry.py             pixel -> ray -> XYZ, face distance from eye gap
-  startup.py              the self-calibration steps
-  scene_map.py            scan() -> SceneMap, refine(food) -> xyz (close-up)
+  camera_model.py         joint angles -> wrist camera pose (MuJoCo model); capture(ctx) -> Frame
+  geometry.py             pixel rays, projection, triangulation, lens fitting
+  startup.py              calibrate(ctx, find_mouth_pixel) -> Calibration
+  scene_map.py            scan(ctx, calibration, detect) -> SceneMap, refine(ctx, calibration, food, detect)
   gemini.py               detect(jpeg), plan(scene_map), point(jpeg, label)
   jev.py                  between_jaws(jpeg), held(jpeg), bitten(jpeg) -> probability
   tts.py                  say(text), non-blocking
@@ -171,8 +174,12 @@ sim/                      RUA MuJoCo example plus the food table, tongs and head
   food_scene.xml          the table scene
   truth.py                exact food and face positions from MuJoCo (sim only)
 tools/try_part.py         runs one part on its own
+tools/check_scan.py       checks calibration and the scan against sim/truth.py
+tools/sim_detect.py       colour detectors for the sim scene (stand-ins for Gemini and MediaPipe)
 tests/                    uv run pytest
 ```
+
+A food's `xyz` is a point on the item between its centre and its top, as the camera measures it. A detector is any function from a BGR image to a list of `scene_map.Sighting(label, kind, pixel)`. Gemini's adapter converts its 0 to 1000 points to pixels.
 
 `ctx` holds the lease arm, the station client, the wrist camera name and the current scene map. Every function that moves the arm uses the speeds in `poses.py`.
 

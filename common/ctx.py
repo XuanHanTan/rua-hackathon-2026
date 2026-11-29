@@ -35,10 +35,21 @@ async def connect(label: str = "feeding robot") -> AsyncIterator[Ctx]:
                 enabled = await arm.enable()
                 if not enabled.completed:
                     raise RuntimeError(f"Could not enable the arm: {enabled.detail}")
-            yield Ctx(
+            ctx = Ctx(
                 station=station,
                 lease=lease,
                 arm=lease.arm(name),
                 arm_name=name,
-                camera=os.environ.get("WRIST_CAMERA", "sim_wrist"),
+                camera=await _wrist_camera(station),
             )
+            from common.motion import leave_rest  # noqa: PLC0415  motion imports Ctx
+
+            await leave_rest(ctx)
+            yield ctx
+
+
+async def _wrist_camera(station: StationClient) -> str:
+    """WRIST_CAMERA from .env, else the sim's wrist camera if the station has one, else "wrist"."""
+    if name := os.environ.get("WRIST_CAMERA"):
+        return name
+    return "sim_wrist" if "sim_wrist" in await station.camera_names() else "wrist"

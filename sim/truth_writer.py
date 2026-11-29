@@ -61,6 +61,11 @@ class TruthWriter:
                 name: [round(float(v), 5) for v in self.data.xpos[i]]
                 for name, i in self.bodies.items()
             },
+            # Each body's own z axis, so a leaning fry's tip can be found.
+            "axes": {
+                name: [round(float(v), 5) for v in self.data.xmat[i].reshape(3, 3)[:, 2]]
+                for name, i in self.bodies.items()
+            },
             "mouth": [round(float(v), 5) for v in self.data.site_xpos[self.mouth_site]],
             "mouth_open": self.mouth_open,
             "bite_count": self.bite_count,

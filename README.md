@@ -41,6 +41,40 @@ uv run pytest
 
 Food parts run HOME → HOVER → `pick` → CARRY → AIR → `release` → `stow` → HOME. Feed runs with an empty gripper. Functions that aren't built yet are reported and skipped.
 
+## Check the camera code in the sim
+
+```sh
+uv run python -m tools.check_scan
+```
+
+This runs the startup self-calibration and a scan, then compares every food, the tongs and the mouth with the sim's true positions. It exits non-zero if anything is out of tolerance. Run it after any change to `common/`.
+
+## Run on the real arm
+
+The venue arm's calibration is committed under `arms/5CBC432354/`, and RUA finds it by the arm's USB serial number. Nobody reruns the SO-101 setup tool.
+
+1. Stop any sim (only one station can run). Support the arm, keep its power switch in reach, plug in its USB, and power it on.
+2. Start the station:
+
+   ```sh
+   real/start.sh
+   ```
+
+3. In a second terminal, check the wrist camera shows up as `wrist`:
+
+   ```sh
+   uv run hebbian-rua camera list
+   ```
+
+   If it doesn't, stop the station, run `uv run rua camera-devices`, and restart with `real/start.sh --camera wrist=N`. To make it automatic for everyone, put the camera's selector in `arms/5CBC432354/cameras.toml` as `wrist = "VENDOR:PRODUCT:SERIAL"` and commit it.
+4. Try your part with a tape-measured food position (metres from the arm base, +X forward, +Y left):
+
+   ```sh
+   uv run python -m tools.try_part fruit --xyz 0.20 0.06 0.03
+   ```
+
+The first move out of the rest pose is slow on purpose. The venue arm's calibration gives `wrist_flex` a range of 0.71 to 3.87 rad, while the arm model allows -1.66 to 1.66. The first person on the arm should check that the arm's pose matches the model before trusting the camera code.
+
 ## Who owns what
 
 | Part | Files |
@@ -49,9 +83,9 @@ Food parts run HOME → HOVER → `pick` → CARRY → AIR → `release` → `st
 | Fries | `skills/fries.py` |
 | Fruits | `skills/fruit.py` |
 | Chips | `skills/chips.py` |
-| Shared (announce changes) | `common/`, `sim/`, `tools/` |
+| Shared (announce changes) | `common/`, `sim/`, `tools/`, `real/`, `arms/` |
 
-Parts never import each other. In the sim, use `sim.truth` (`food_xyz`, `face_xyz`, `mouth_open`, `bite_count`) or `common.scene_map.from_sim_truth()` until the camera code lands. Use `common.motion` for every move, so reach is checked before the arm moves.
+Parts never import each other. In the sim, use `sim.truth` (`food_xyz`, `face_xyz`, `mouth_open`, `bite_count`) or `common.scene_map.from_sim_truth()` until the camera code lands. Use `common.motion` for every move, so reach is checked before the arm moves. Once a part needs real positions, run `common.startup.calibrate` then `common.scene_map.scan` with a detector (see `tools/check_scan.py` for how they fit together).
 
 ## Things the sim taught us
 

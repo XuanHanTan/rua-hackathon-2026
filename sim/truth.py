@@ -11,6 +11,8 @@ from pathlib import Path
 Vec3 = tuple[float, float, float]
 
 LABELS = ("grape", "melon_cube", "fry", "chip", "tongs")
+# Half the height of each item in sim/food_scene.xml, from its centre to its top.
+HALF_HEIGHT = {"grape": 0.009, "melon_cube": 0.009, "fry": 0.0325, "chip": 0.002, "tongs": 0.003}
 STALE_SECONDS = 2.0
 
 
@@ -41,6 +43,24 @@ def food_xyz(label: str) -> list[Vec3]:
     if label not in LABELS:
         raise ValueError(f"Unknown label {label!r}; choose from {LABELS}")
     return [xyz for name, xyz in sorted(bodies().items()) if label_of(name) == label]
+
+
+# Items whose top follows their own axis (a leaning fry's tip); the rest are raised straight up.
+ALONG_AXIS = {"fry"}
+
+
+def top_xyz(label: str) -> list[Vec3]:
+    """Top of every body with this label: its centre plus half its height, sorted by body name."""
+    state = read_state()
+    tops = []
+    for name, centre in sorted(state["bodies"].items()):
+        if label_of(name) != label:
+            continue
+        axis = state["axes"][name] if label in ALONG_AXIS else (0.0, 0.0, 1.0)
+        if axis[2] < 0:
+            axis = [-v for v in axis]
+        tops.append(tuple(c + HALF_HEIGHT[label] * a for c, a in zip(centre, axis, strict=True)))
+    return tops
 
 
 def face_xyz() -> Vec3:
