@@ -10,7 +10,7 @@ from sim.camera_server import CameraServer, MAX_REQUEST_BYTES
 
 
 @pytest.fixture
-def camera(tmp_path):
+def camera():
     # AF_UNIX paths are short on macOS; use a short temporary directory.
     import tempfile
     from pathlib import Path
@@ -31,12 +31,15 @@ def connect(path):
     return client
 
 
-@pytest.mark.parametrize("request", [b"not-json\n", b"[]\n", b"x" * (MAX_REQUEST_BYTES + 1) + b"\n"])
-def test_malformed_request_closes_only_its_connection(camera, request):
+@pytest.mark.parametrize("payload", [b"not-json\n", b"[]\n", b"x" * (MAX_REQUEST_BYTES + 1) + b"\n"])
+def test_malformed_request_closes_only_its_connection(camera, payload):
     path, _ = camera
     with connect(path) as client:
-        client.sendall(request)
-        assert client.recv(1) == b""
+        client.sendall(payload)
+        try:
+            assert client.recv(1) == b""
+        except ConnectionResetError:
+            pass
     with connect(path) as client, client.makefile("rwb") as stream:
         stream.write(b'{"list": true}\n')
         stream.flush()
