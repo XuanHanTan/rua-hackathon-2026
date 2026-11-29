@@ -54,6 +54,28 @@ def test_a_leaning_fry_tops_out_along_its_own_axis(sim_dir, monkeypatch):
     assert truth.top_xyz("fry") == [pytest.approx((0.141 + 0.0195, -0.079, 0.037 + 0.026))]
 
 
+def _tilt_chip(sim_dir, rotation):
+    state = json.loads((sim_dir / "sim_state.json").read_text())
+    state["rotations"] = {"chip_1": rotation}
+    (sim_dir / "sim_state.json").write_text(json.dumps(state))
+
+
+def test_a_flat_chip_tops_out_half_its_thickness_up(sim_dir):
+    _tilt_chip(sim_dir, [1, 0, 0, 0, 1, 0, 0, 0, 1])
+    assert truth.top_xyz("chip") == [pytest.approx((0.228, -0.05, 0.006 + 0.0015))]
+
+
+def test_a_tilted_chip_tops_out_at_its_highest_corner(sim_dir):
+    # Turned 90 degrees about world X: the corner on the body's +Y axis now points straight up.
+    # Both faces' copies of that corner are equally high, so the top is midway between them.
+    _tilt_chip(sim_dir, [1, 0, 0, 0, 0, -1, 0, 1, 0])
+    assert truth.top_xyz("chip") == [pytest.approx((0.228, -0.05, 0.006 + 0.026))]
+
+
+def test_chip_rotation_falls_back_to_flat_when_missing(sim_dir):
+    assert truth.top_xyz("chip") == [pytest.approx((0.228, -0.05, 0.006 + 0.0015))]
+
+
 def test_face_and_keys(sim_dir):
     assert truth.face_xyz() == (0.042, 0.248, 0.255)
     assert truth.mouth_open() is True

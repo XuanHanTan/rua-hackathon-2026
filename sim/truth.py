@@ -12,7 +12,11 @@ Vec3 = tuple[float, float, float]
 
 LABELS = ("grape", "melon_cube", "fry", "chip", "tongs")
 # Half the height of each item in sim/food_scene.xml, from its centre to its top.
-HALF_HEIGHT = {"grape": 0.009, "melon_cube": 0.009, "fry": 0.0325, "chip": 0.002, "tongs": 0.003}
+HALF_HEIGHT = {"grape": 0.009, "melon_cube": 0.009, "fry": 0.0325, "chip": 0.0015, "tongs": 0.003}
+# A chip is a Dorito: a flat equilateral triangle (the "dorito" mesh in sim/food_scene.xml), corners
+# CHIP_CIRCUMRADIUS from its centre in the body's XY plane, HALF_HEIGHT["chip"] either side of it.
+CHIP_CIRCUMRADIUS = 0.026
+CHIP_CORNERS = ((0.0, 1.0), (-0.8660254, -0.5), (0.8660254, -0.5))
 STALE_SECONDS = 2.0
 
 
@@ -49,12 +53,30 @@ def food_xyz(label: str) -> list[Vec3]:
 ALONG_AXIS = {"fry"}
 
 
+def _chip_top(centre: Vec3, rotation: list[float] | None) -> Vec3:
+    """The highest point of a chip: the middle of its highest corners (its top face when flat)."""
+    rows = [rotation[0:3], rotation[3:6], rotation[6:9]] if rotation else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    corners = [
+        (CHIP_CIRCUMRADIUS * cx, CHIP_CIRCUMRADIUS * cy, side * HALF_HEIGHT["chip"])
+        for cx, cy in CHIP_CORNERS
+        for side in (-1, 1)
+    ]
+    world = [tuple(c + sum(r * v for r, v in zip(row, local)) for c, row in zip(centre, rows)) for local in corners]
+    highest = max(p[2] for p in world)
+    top = [p for p in world if p[2] > highest - 1e-6]
+    return tuple(sum(p[i] for p in top) / len(top) for i in range(3))
+
+
 def top_xyz(label: str) -> list[Vec3]:
-    """Top of every body with this label: its centre plus half its height, sorted by body name."""
+    """Top of every body with this label, sorted by body name: its centre plus half its height, or
+    for a chip its highest corner."""
     state = read_state()
     tops = []
     for name, centre in sorted(state["bodies"].items()):
         if label_of(name) != label:
+            continue
+        if label == "chip":
+            tops.append(_chip_top(tuple(centre), state.get("rotations", {}).get(name)))
             continue
         axis = state["axes"][name] if label in ALONG_AXIS else (0.0, 0.0, 1.0)
         if axis[2] < 0:

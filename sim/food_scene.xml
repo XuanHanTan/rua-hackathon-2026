@@ -12,6 +12,7 @@
     <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
     <texture type="2d" name="table" builtin="checker" mark="edge" rgb1="0.55 0.42 0.3" rgb2="0.5 0.38 0.27"
       markrgb="0.4 0.3 0.2" width="300" height="300"/>
+    <mesh name="dorito" vertex="0 0.026 -0.0015 -0.02252 -0.013 -0.0015 0.02252 -0.013 -0.0015 0 0.026 0.0015 -0.02252 -0.013 0.0015 0.02252 -0.013 0.0015"/>
     <material name="table" texture="table" texuniform="true" texrepeat="8 8" reflectance="0.05"/>
   </asset>
 
@@ -120,17 +121,45 @@
       <freejoint/>
       <geom class="food" type="box" size="0.0035 0.0035 0.0325" mass="0.003" rgba="0.98 0.82 0.3 1"/>
     </body>
-    <body name="chip_1" pos="0.228 -0.050 0.007">
+    <body name="chip_1" pos="0.235 -0.060 0.021" euler="23 -54 37">
       <freejoint/>
-      <geom class="food" type="cylinder" size="0.016 0.002" mass="0.002" rgba="0.93 0.74 0.3 1"/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
     </body>
-    <body name="chip_2" pos="0.253 -0.042 0.007">
+    <body name="chip_2" pos="0.250 -0.062 0.030" euler="14 -53 259">
       <freejoint/>
-      <geom class="food" type="cylinder" size="0.016 0.002" mass="0.002" rgba="0.93 0.74 0.3 1"/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
     </body>
-    <body name="chip_3" pos="0.240 -0.064 0.012">
+    <body name="chip_3" pos="0.231 -0.062 0.039" euler="-7 -52 123">
       <freejoint/>
-      <geom class="food" type="cylinder" size="0.016 0.002" mass="0.002" rgba="0.93 0.74 0.3 1"/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_4" pos="0.228 -0.052 0.048" euler="45 12 63">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_5" pos="0.253 -0.046 0.057" euler="14 -53 295">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_6" pos="0.243 -0.064 0.066" euler="-32 -55 285">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_7" pos="0.251 -0.056 0.075" euler="-42 9 60">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_8" pos="0.242 -0.048 0.084" euler="27 -37 52">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_9" pos="0.242 -0.046 0.093" euler="-13 -48 280">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
+    </body>
+    <body name="chip_10" pos="0.246 -0.048 0.102" euler="19 -34 254">
+      <freejoint/>
+      <geom class="food" type="mesh" mesh="dorito" mass="0.003" rgba="0.93 0.74 0.3 1"/>
     </body>
   </worldbody>
 </mujoco>
