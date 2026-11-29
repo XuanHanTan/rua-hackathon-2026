@@ -19,7 +19,11 @@ MODEL_PATH = Path.home() / ".cache" / "mediapipe" / "face_landmarker.task"
 def ensure_model() -> Path:
     if not MODEL_PATH.is_file():
         MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+        # Download beside it and rename, so an interrupted download never leaves a truncated model
+        # that every later run would trust.
+        partial = MODEL_PATH.with_suffix(".part")
+        urllib.request.urlretrieve(MODEL_URL, partial)
+        partial.replace(MODEL_PATH)
     return MODEL_PATH
 
 
