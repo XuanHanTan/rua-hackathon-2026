@@ -21,7 +21,6 @@ from face.mouth import MouthWatcher
 
 FACE_FIND_TIMEOUT = 5.0
 BITE_TIMEOUT = 20.0
-MAX_FACE_JUMP = 0.05
 
 
 def _bite_point_for(mouth: Vec3, standoff: float = poses.BITE_STANDOFF) -> Vec3:
@@ -175,10 +174,8 @@ async def feed(
             say("Lost track of your mouth, pulling back.")
             await _step_toward(ctx, approach_pose.xyz)
             return False
-        if math.dist(mouth_mid, mouth) > MAX_FACE_JUMP:
-            say("You moved too fast, pulling back.")
-            await _step_toward(ctx, approach_pose.xyz)
-            return False
+        # Leaning in to take the food moves the face, so follow it rather than pulling back.
+        print(f"[feed] face moved {math.dist(mouth_mid, mouth) * 100:.1f} cm; re-aiming at {tuple(round(v, 3) for v in mouth_mid)}")
         bite_point = _bite_point_for(mouth_mid, standoff)
     elif ctx.scene is not None:
         say("Lost track of your mouth, pulling back.")
