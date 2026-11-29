@@ -27,10 +27,12 @@ Labels: "grape", "melon_cube", "fry", "chip", "tongs".
 For a fry, point at its top end. For a chip, point at the middle of the chip.
 Answer with a JSON list: [{"label": "<label>", "point": [y, x]}, ...] with y and x from 0 to 1000."""
 
-CHIPS_PROMPT = """This photo is from a camera on a robot arm's gripper, looking down at a bowl of chips.
-For each separate chip you can see clearly (up to 6), point at its three corners and then its middle.
-Answer with JSON: {"chips": [[[y, x], [y, x], [y, x], [y, x]], ...]} with y and x from 0 to 1000,
-one list of points per chip, or {"chips": []} if you see none."""
+LEANING_PROMPT = """This photo is from a camera on a robot arm's gripper, looking at a plate of chips (Doritos).
+The gripper's own two white fingers may be in view at the bottom; ignore them.
+Find up to 4 chips that lean up off the pile (not ones lying flat), easiest to grab first. For each,
+point at the two ends of its highest, raised edge and at the middle of the chip.
+Answer with JSON: {"chips": [{"edge": [[y, x], [y, x]], "middle": [y, x]}, ...]} with y and x from 0
+to 1000, or {"chips": []} if none lean."""
 
 POINT_PROMPT = """This photo is from a camera on a robot arm's gripper, looking down at food.
 Point at the {label} that is easiest to pick up from above: for a chip, choose one that leans up
@@ -76,15 +78,17 @@ def parse_point(raw: dict) -> tuple[int, int] | None:
     return _valid_point(raw.get("point")) if isinstance(raw, dict) else None
 
 
-def parse_chips(raw: dict) -> list[list[tuple[int, int]]]:
-    """Gemini's chips answer as each chip's valid points, dropping anything malformed."""
+def parse_leaning_chips(raw: dict) -> list[dict]:
+    """Gemini's leaning-chips answer: each chip's raised edge (two points) and middle, malformed ones dropped."""
     chips = raw.get("chips") if isinstance(raw, dict) else None
-    if not isinstance(chips, list):
-        return []
     parsed = []
-    for chip in chips:
-        if isinstance(chip, list):
-            parsed.append([p for p in (_valid_point(point) for point in chip) if p is not None])
+    for chip in chips if isinstance(chips, list) else []:
+        if not isinstance(chip, dict) or not isinstance(chip.get("edge"), list) or len(chip["edge"]) != 2:
+            continue
+        edge = [_valid_point(p) for p in chip["edge"]]
+        middle = _valid_point(chip.get("middle"))
+        if None not in edge and middle is not None:
+            parsed.append({"edge": edge, "middle": middle})
     return parsed
 
 
@@ -131,9 +135,9 @@ def point(jpeg: bytes, label: str) -> tuple[int, int] | None:
     return parse_point(_ask(jpeg, POINT_PROMPT.format(label=label.replace("_", " "))))
 
 
-def chips(jpeg: bytes) -> list[list[tuple[int, int]]]:
-    """Each clearly visible chip in a close-up as [y, x] points (0 to 1000): its corners, then middle."""
-    return parse_chips(_ask(jpeg, CHIPS_PROMPT))
+def leaning_chips(jpeg: bytes) -> list[dict]:
+    """Up to 4 leaning chips in a close-up, each {"edge": [two [y, x]], "middle": [y, x]}, 0 to 1000."""
+    return parse_leaning_chips(_ask(jpeg, LEANING_PROMPT))
 
 
 def detector(image: np.ndarray) -> list[Sighting]:

@@ -11,12 +11,12 @@ The jaws are commanded fully shut and stall on the chip, so the squeeze is the s
 stall far wider than a chip have hit something solid (the heap, the bowl wall), so the next try goes
 shallower, then on to the next chip.
 
-On the real arm, food.xyz comes from the scan (Gemini on the survey photo). Above it, the wrist camera
-takes the spec's views (the photo, a 3 cm step along the reach, a 3 cm step down, a small shoulder
-pan). Gemini marks each chip's corners and middle in the first view; they are matched and
-triangulated across the rest, which gives each chip's top, lean and facing. Points that don't measure
-up as one Dorito are dropped, and so are chips whose underside faces the nearby bowl wall. If no chip
-survives, the facing is guessed: toward the arm base first, then to either side.
+On the real arm, food.xyz comes from the scan (Gemini on the survey photo), which is only roughly
+right. pick then looks, moves closer and looks again: in each wrist photo Gemini marks the leaning
+chips by their raised edge and middle, and the same chip's marks are triangulated across the looks,
+which gives its top, lean and facing without an exact camera model. Each look is closer than the
+last, so camera errors shrink as the jaws arrive. If no chip is found, the facing is guessed:
+toward the arm base first, then to either side.
 
 In the sim, chips and their tilt come from sim.truth instead, unless CHIPS_USE_GEMINI=1.
 
@@ -32,15 +32,14 @@ import cv2
 import numpy as np
 
 from common import gemini, jev
-from common.camera_model import nominal_lens
-from common.geometry import Lens
+from common.camera_model import capture, nominal_lens
+from common.geometry import Lens, ray_to_height, triangulate
 from common.ctx import Ctx
 from hebbian_rua.client.contract.station_api import QuaternionOrientation
 
 from common.motion import _exact, gripper, move_to, reachable, wrist_jpeg
 from common.poses import CARRY, FAST, SLOW, SURVEY, Pose, Vec3
-from common.scene_map import Food, Sighting, locate
-from common.startup import SURVEY_STEPS, views
+from common.scene_map import Food
 
 
 # Fingertip gap along the closing line against the gripper opening fraction, from the arm model's
@@ -53,6 +52,7 @@ BLOCKED_GAP = 0.01  # jaws that stop with a gap wider than this are on something
 FIXED_FINGER_FACE = 0.005  # the fixed finger's inner face, along the tool's +X from the tool point
 FINGER_CLEARANCE = 0.003  # gap left between the fixed finger and the chip's upper face on the way down
 MIN_TILT = math.radians(20)  # flatter chips can't be pinched from above
+MAX_LEAN = math.radians(80)  # a steeper measured lean is treated as this
 MIN_ACROSS = math.sin(MIN_TILT)  # the closing line keeps at least this much of the face normal
 # Approach tilts to try, from straight down; negative leans back toward the base.
 APPROACH_TILTS = tuple(math.radians(t) for t in (0, 15, 30, 45, 60, -15, -30))
@@ -68,10 +68,10 @@ GRIP_DEPTHS = (0.011, 0.008, 0.006)
 PINCH_OPENING = 0.26  # about 4 cm between the fingertips on the way down
 RELEASE_OPENING = 0.26
 TOP_DOWN_CEILING = 0.06  # pointing down, the jaws can't reach much higher than this over the bowl
-RIM_ZONE = 0.03  # chips this far from the bowl's centre are near its side
-CHIP_SIDES = (0.03, 0.07)  # metres: a Dorito's side, generously
-PLANE_TOLERANCE = 0.003  # the middle lies this close to the corners' plane on one flat chip
 LOOK_MIN = 0.015  # the close-up looks down from at least this far above the scanned chip
+LOOK_HEIGHT = 0.10  # where the first look goes when looking straight down is out of reach
+LOOK_BACK_OFFS = (0.07, 0.04)  # later looks: from this far back along the chosen approach
+SAME_CHIP_GAP = 0.03  # a later look's chip is the same one when its edge ray passes this close
 LIFT_HEIGHT = 0.12
 MAX_ATTEMPTS = 2  # lifts that came up empty before giving up (the spec: retry once)
 HELD_MIN_GAP = 0.001  # real arm without Jev: jaws stopped wider than this have a chip in them
@@ -174,20 +174,6 @@ def rank_chips(chips: list[Chip], near: Vec3) -> list[Chip]:
     return sorted(usable, key=lambda c: c[0][2] - DISTANCE_PENALTY * distance(c), reverse=True)
 
 
-def finger_toward_wall(chip: Chip, bowl_centre) -> bool:
-    """True when the chip is near the bowl's side and its underside, where the moving finger comes
-    in, faces that side: there's no room for the finger between the chip and the wall."""
-    top, normal = chip
-    outward = np.array(top[:2]) - np.asarray(bowl_centre, dtype=float)
-    distance = float(np.linalg.norm(outward))
-    if distance < RIM_ZONE:
-        return False
-    n = np.asarray(normal, dtype=float)
-    n = n if n[2] > 0 else -n
-    underside = -n[:2] / np.linalg.norm(n[:2])
-    return float(underside @ (outward / distance)) > 0.5
-
-
 def guessed_normals(top: Vec3) -> list[Vec3]:
     """Real arm, chip facing unknown: upper face toward the arm base, then to either side."""
     inward = math.atan2(-top[1], -top[0])
@@ -209,28 +195,23 @@ def lifted(before: dict[str, Vec3], after: dict[str, Vec3]) -> list[str]:
     return [name for name, top in after.items() if name in before and top[2] - before[name][2] >= HELD_RISE]
 
 
+def chip_from_edge(edge: Vec3, middle: Vec3) -> Chip:
+    """A chip's top and upward face normal from the middle of its raised edge and its own middle:
+    it rises toward the edge, so its upper face looks from the edge toward the middle. The lean is
+    clamped to MIN_TILT..MAX_LEAN, since a measured lean outside that is noise."""
+    rise = edge[2] - middle[2]
+    run = np.array(middle[:2], dtype=float) - np.array(edge[:2], dtype=float)
+    facing = run / np.linalg.norm(run)
+    lean = min(max(math.atan2(rise, float(np.linalg.norm(run))), MIN_TILT), MAX_LEAN)
+    normal = (math.sin(lean) * facing[0], math.sin(lean) * facing[1], math.cos(lean))
+    return tuple(float(v) for v in edge), tuple(float(v) for v in normal)
+
+
 def lens_from_survey(survey: dict, size: tuple[int, int]) -> Lens | None:
     """The lens the scan measured, from a scene map's survey record, or None if it has none."""
     if "focal_px" not in survey:
         return None
     return Lens(float(survey["focal_px"]), size, survey.get("flip", "none"))
-
-
-def chip_from_points(corners: list[Vec3], middle: Vec3) -> Chip | None:
-    """A chip's top (its highest corner) and upward face normal from its three corners, or None when
-    the points can't all be one Dorito: sides outside CHIP_SIDES, or the middle off their plane."""
-    a, b, c = (np.asarray(v, dtype=float) for v in corners)
-    sides = [np.linalg.norm(b - a), np.linalg.norm(c - b), np.linalg.norm(a - c)]
-    if not all(CHIP_SIDES[0] <= side <= CHIP_SIDES[1] for side in sides):
-        return None
-    normal = np.cross(b - a, c - a)
-    normal /= np.linalg.norm(normal)
-    if abs(float(normal @ (np.asarray(middle, dtype=float) - a))) > PLANE_TOLERANCE:
-        return None
-    if normal[2] < 0:
-        normal = -normal
-    top = max(corners, key=lambda v: v[2])
-    return tuple(float(v) for v in top), tuple(float(v) for v in normal)
 
 
 def _in_sim(ctx: Ctx) -> bool:
@@ -247,51 +228,123 @@ def _sim_chips() -> dict[str, Chip]:
     }
 
 
-async def _measure(ctx: Ctx, food: Food) -> list[Chip]:
-    """Above the food, take the spec's views, have Gemini mark each visible chip's corners and middle
-    in the first, and triangulate them. Every chip whose four points measure up as one Dorito."""
+def _lens(ctx: Ctx, size) -> Lens:
+    return (lens_from_survey(ctx.scene.survey, size) if ctx.scene else None) or nominal_lens(size)
+
+
+async def _look(ctx: Ctx) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """A wrist photo; for each leaning chip Gemini marks, the camera position and the world rays
+    through the middle of its raised edge and through its middle."""
+    frame = await capture(ctx)
+    size = frame.image.shape[:2]
+    ok, jpeg = cv2.imencode(".jpg", frame.image)
+    try:
+        marks = gemini.leaning_chips(jpeg.tobytes()) if ok else []
+    except Exception as error:  # noqa: BLE001  a failed look ends the approach early
+        print(f"chips: Gemini look failed ({error})")
+        return []
+    lens = _lens(ctx, size)
+    sightings = []
+    for mark in marks:
+        edge = np.mean([gemini.to_pixel(p, size) for p in mark["edge"]], axis=0)
+        middle = gemini.to_pixel(mark["middle"], size)
+        sightings.append((frame.position, frame.ray(tuple(edge), lens), frame.ray(middle, lens)))
+    return sightings
+
+
+def _ray_gap(point, origin, ray) -> float:
+    offset = np.asarray(point, dtype=float) - origin
+    return float(np.linalg.norm(offset - (offset @ ray) * ray))
+
+
+def _estimate(sightings, height: float) -> Chip | None:
+    """The chip from its sightings: triangulated once there are two, else assumed at `height`."""
+    if len(sightings) >= 2:
+        edge, _ = triangulate([s[0] for s in sightings], [s[1] for s in sightings])
+        middle, _ = triangulate([s[0] for s in sightings], [s[2] for s in sightings])
+        if np.hypot(*(middle - edge)[:2]) < 1e-3:
+            return None
+        return chip_from_edge(tuple(edge), tuple(middle))
+    origin, edge_ray, middle_ray = sightings[0]
+    edge = ray_to_height(origin, edge_ray, height)
+    middle = ray_to_height(origin, middle_ray, height)
+    if edge is None or middle is None or math.hypot(middle[0] - edge[0], middle[1] - edge[1]) < 1e-3:
+        return None
+    run = math.hypot(middle[0] - edge[0], middle[1] - edge[1])
+    return chip_from_edge(edge, (middle[0], middle[1], edge[2] - run * math.tan(ASSUMED_TILT)))
+
+
+async def _first_reachable(ctx: Ctx, seen, food: Food, pan_axis):
+    """Of one look's chips, nearest the scanned point first, the first with a reachable pinch."""
+    def distance(s):
+        hit = ray_to_height(s[0], s[1], food.xyz[2])
+        return math.inf if hit is None else math.hypot(hit[0] - food.xyz[0], hit[1] - food.xyz[1])
+
+    for sighting in sorted(seen, key=distance):
+        chip = _estimate([sighting], food.xyz[2])
+        if chip is not None and await _grip_for(ctx, chip[0], chip[1], GRIP_DEPTHS[-1], pan_axis) is not None:
+            return sighting
+    return None
+
+
+async def _move_closer(ctx: Ctx, chip: Chip, back_off: float, pan_axis) -> bool:
+    """To look again from closer: back along the pinch's approach, else looking down from above,
+    else from above at whatever angle the planner can reach."""
+    grip = await _grip_for(ctx, chip[0], chip[1], GRIP_DEPTHS[-1], pan_axis)
+    if grip is not None:
+        closer = tuple(float(v) for v in np.asarray(grip.xyz) - back_off * grip.approach)
+        if await _reachable_exactly(ctx, closer, grip.rotation):
+            return await _move_exact(ctx, closer, grip.rotation, SLOW)
+    above = await _highest_down(ctx, chip[0][:2], chip[0][2] + back_off, chip[0][2] + LOOK_MIN)
+    if above is not None:
+        return await move_to(ctx, above, speed=SLOW)
+    # The camera only has to see the chip: let the planner choose the angle.
+    for height in (back_off, back_off + 0.03, back_off + 0.06):
+        if await move_to(ctx, (chip[0][0], chip[0][1], chip[0][2] + height), speed=SLOW):
+            return True
+    return False
+
+
+async def _approach_by_looking(ctx: Ctx, food: Food, pan_axis) -> Chip | None:
+    """Look, move closer, look again: Gemini marks the leaning chips in each wrist photo, the same
+    chip's marks are triangulated across the looks, and each look is closer than the last."""
     look = await _highest_down(ctx, food.xyz[:2], TOP_DOWN_CEILING, food.xyz[2] + LOOK_MIN)
     if look is None:
-        print("chips: no reachable pose to look down at the chip from")
-        return []
-    try:
-        frames = await views(ctx, look, SURVEY_STEPS)
-    except RuntimeError as error:
-        print(f"chips: no close-up views ({error})")
-        return []
-    size = frames[0].image.shape[:2]
-    lens = (lens_from_survey(ctx.scene.survey, size) if ctx.scene else None) or nominal_lens(size)
-    ok, jpeg = cv2.imencode(".jpg", frames[0].image)
-    try:
-        marked = gemini.chips(jpeg.tobytes()) if ok else []
-    except Exception as error:  # noqa: BLE001  a failed close-up falls back to the guessed facings
-        print(f"chips: Gemini close-up failed ({error})")
-        return []
-    found = []
-    for points in marked:
-        if len(points) != 4:
-            continue
-        measured = []
-        for point in points:
-            xyz, ok = locate(Sighting(food.label, "chip", gemini.to_pixel(point, size)), frames, lens)
-            measured.append(xyz if xyz is not None and ok else None)
-        if None not in measured and (chip := chip_from_points(measured[:3], measured[3])) is not None:
-            found.append(chip)
-    print(f"chips: Gemini marked {len(marked)} chips; measured " + ", ".join(
-        f"top {np.round(top, 3).tolist()} tilt {math.degrees(tilt_of(normal)):.0f}" for top, normal in found
-    ))
-    return found
+        look = Pose((food.xyz[0], food.xyz[1], food.xyz[2] + LOOK_HEIGHT))
+    if not await move_to(ctx, look):
+        print("chips: can't reach a pose to look at the plate from")
+        return None
+    chip, sightings = None, []
+    for back_off in (None, *LOOK_BACK_OFFS):
+        if back_off is not None and not await _move_closer(ctx, chip, back_off, pan_axis):
+            print(f"chips: can't look again from {back_off * 100:.1f} cm back; using {len(sightings)} looks")
+            break
+        seen = await _look(ctx)
+        if not seen:
+            break
+        if chip is None:
+            chosen = await _first_reachable(ctx, seen, food, pan_axis)
+            if chosen is None:
+                print(f"chips: look 1: {len(seen)} leaning chips, none with a reachable pinch")
+                return None
+        else:
+            chosen = min(seen, key=lambda s: _ray_gap(chip[0], s[0], s[1]))
+            if _ray_gap(chip[0], chosen[0], chosen[1]) > SAME_CHIP_GAP:
+                print("chips: lost the chip between looks")
+                break
+        sightings.append(chosen)
+        chip = _estimate(sightings, food.xyz[2]) or chip
+        if chip is None:
+            break
+        print(f"chips: look {len(sightings)}: {len(seen)} leaning chips; target top {np.round(chip[0], 3).tolist()} lean {math.degrees(tilt_of(chip[1])):.0f} deg")
+    return chip
 
 
-async def _candidates(ctx: Ctx, food: Food) -> list[Chip]:
+async def _candidates(ctx: Ctx, food: Food, pan_axis) -> list[Chip]:
     if _in_sim(ctx) and not os.environ.get("CHIPS_USE_GEMINI"):
         return rank_chips(list(_sim_chips().values()), food.xyz)
-    measured = rank_chips(await _measure(ctx, food), food.xyz)
-    scanned = ctx.scene.of_kind("chip") if ctx.scene else []
-    if scanned:
-        centre = np.mean([f.xyz[:2] for f in scanned], axis=0)
-        measured = [chip for chip in measured if not finger_toward_wall(chip, centre)]
-    return measured + [(food.xyz, normal) for normal in guessed_normals(food.xyz)]
+    chip = await _approach_by_looking(ctx, food, pan_axis)
+    return ([chip] if chip is not None else []) + [(food.xyz, normal) for normal in guessed_normals(food.xyz)]
 
 
 async def _held(ctx: Ctx, before: dict[str, Vec3]) -> bool:
@@ -369,7 +422,7 @@ async def _lift(ctx: Ctx, grip: Pinch) -> bool:
 async def pick(ctx: Ctx, food: Food) -> bool:
     pan_axis = (await ctx.station.arm(ctx.arm_name).state()).shoulder_pan_axis_position_meters or (0.0, 0.0)
     attempts = 0
-    for top, normal in await _candidates(ctx, food):
+    for top, normal in await _candidates(ctx, food, pan_axis):
         for depth in GRIP_DEPTHS:
             grip = await _grip_for(ctx, top, normal, depth, pan_axis)
             if grip is None:

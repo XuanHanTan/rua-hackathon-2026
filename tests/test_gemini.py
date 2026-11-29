@@ -41,8 +41,12 @@ def test_parse_point_accepts_a_point_or_nothing():
     assert gemini.parse_point({"point": [400, 6000]}) is None
 
 
-def test_parse_chips_keeps_valid_points_of_each_chip():
-    raw = {"chips": [[[1, 2], [3, 4], [5, 6000], [7, 8]], [[9, 10]], "junk"]}
-    assert gemini.parse_chips(raw) == [[(1, 2), (3, 4), (7, 8)], [(9, 10)]]
-    assert gemini.parse_chips({"chips": None}) == []
-    assert gemini.parse_chips({}) == []
+def test_parse_leaning_chips_needs_an_edge_and_a_middle():
+    raw = {"chips": [
+        {"edge": [[100, 200], [120, 260]], "middle": [180, 230]},
+        {"edge": [[1, 2]], "middle": [3, 4]},
+        {"edge": [[5, 6], [7, 8]]},
+        "junk",
+    ]}
+    assert gemini.parse_leaning_chips(raw) == [{"edge": [(100, 200), (120, 260)], "middle": (180, 230)}]
+    assert gemini.parse_leaning_chips({}) == []

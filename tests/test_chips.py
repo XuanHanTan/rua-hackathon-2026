@@ -94,39 +94,6 @@ def test_lens_comes_from_the_scan_when_there_is_one():
     assert chips.lens_from_survey({"source": "sim_truth"}, (480, 640)) is None
 
 
-CORNERS = [(0.25, -0.08, 0.01), (0.25, -0.03, 0.01), (0.215, -0.055, 0.045)]
-MIDDLE = (0.2383, -0.055, 0.0217)
-
-
-def test_a_measured_chip_gives_its_top_and_upward_normal():
-    top, normal = chips.chip_from_points(CORNERS, MIDDLE)
-    assert top == (0.215, -0.055, 0.045)
-    assert normal == pytest.approx((math.sqrt(0.5), 0.0, math.sqrt(0.5)), abs=0.01)
-
-
-def test_a_middle_off_the_corners_plane_means_points_on_different_chips():
-    assert chips.chip_from_points(CORNERS, (0.2383, -0.055, 0.03)) is None
-
-
-def test_corners_too_close_or_far_apart_are_not_one_dorito():
-    small = [(0.25, -0.06, 0.01), (0.25, -0.05, 0.01), (0.245, -0.055, 0.015)]
-    assert chips.chip_from_points(small, (0.2483, -0.055, 0.0117)) is None
-
-
-def test_a_chip_whose_underside_faces_the_nearby_wall_is_skipped():
-    centre = (0.24, -0.05)
-    # Near the +X wall, upper face looking back toward the centre (-X): the moving finger would come
-    # in from the wall side.
-    by_wall = ((0.28, -0.05, 0.03), _normal(45, 180))
-    assert chips.finger_toward_wall(by_wall, centre)
-    # Same spot, upper face looking at the wall: the moving finger comes in from the bowl's middle.
-    facing_wall = ((0.28, -0.05, 0.03), _normal(45, 0))
-    assert not chips.finger_toward_wall(facing_wall, centre)
-    # In the middle of the bowl there's room either way.
-    middle = ((0.245, -0.05, 0.03), _normal(45, 180))
-    assert not chips.finger_toward_wall(middle, centre)
-
-
 def test_a_tilted_approach_leans_along_the_reach():
     a = chips.approach_for(math.radians(30), (0.24, 0.0, 0.02))
     assert a == pytest.approx((0.5, 0.0, -math.sqrt(3) / 2))
@@ -162,3 +129,16 @@ def test_quaternions_are_x_y_z_w_like_the_station():
     rotation = chips.rotation_of((-0.473, 0.7092, -0.4307, 0.2964))
     assert rotation[:, 2] == pytest.approx((0.8278, -0.3304, -0.4533), abs=2e-3)
     assert chips.rotation_of(chips.quaternion_of(rotation)) == pytest.approx(rotation, abs=1e-9)
+
+
+def test_a_chip_from_its_edge_and_middle_leans_toward_its_edge():
+    # Edge 2 cm higher than the middle and 2 cm further out in +X: a 45 degree lean rising toward +X,
+    # so the upper face looks back toward -X.
+    top, normal = chips.chip_from_edge((0.26, 0.0, 0.04), (0.24, 0.0, 0.02))
+    assert top == (0.26, 0.0, 0.04)
+    assert normal == pytest.approx((-math.sqrt(0.5), 0.0, math.sqrt(0.5)))
+
+
+def test_a_chip_lean_is_clamped_to_what_can_be_pinched():
+    _, normal = chips.chip_from_edge((0.26, 0.0, 0.02), (0.24, 0.0, 0.02))  # measured flat
+    assert math.degrees(chips.tilt_of(normal)) == pytest.approx(math.degrees(chips.MIN_TILT))
