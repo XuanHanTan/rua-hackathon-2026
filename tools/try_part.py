@@ -23,6 +23,7 @@ from common.scene_map import Food, from_sim_truth, scan
 from common.startup import calibrate
 
 KIND_OF_PART = {"fruit": "fruit", "fries": "fry", "chips": "chip"}
+FACE_APPROACH_SPEED = 0.1  # rad/s
 
 
 class Report:
@@ -81,6 +82,9 @@ async def try_food(ctx: Ctx, report: Report, part: str, food: Food, webcam: int 
         else:
             from face.mouth import MouthWatcher  # noqa: PLC0415  opens the laptop webcam
 
+            # Into the face pose gently first: at feed()'s 0.25 rad/s the venue arm's wrist trips its
+            # tracking guard on this move.
+            await report.move("FACE_APPROACH (slow)", move_to(ctx, poses.FACE_APPROACH, speed=FACE_APPROACH_SPEED))
             watcher = MouthWatcher(camera_index=webcam)
             watcher.start()
             try:
