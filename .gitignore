@@ -6,3 +6,5 @@ sim/.cache/
 sim/traces/
 .ruff_cache/
 .worktrees/
+arms/*/backups/
+traces/
