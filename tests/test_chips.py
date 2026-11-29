@@ -15,7 +15,7 @@ def test_pinch_points_the_fixed_finger_where_the_upper_face_looks():
     assert pinch.jaw_yaw == pytest.approx(math.pi / 2)
 
 
-def test_pinch_puts_the_fingertips_beside_the_chip_below_its_corner():
+def test_pinch_puts_the_fingertips_beside_the_chip_below_its_edge():
     pinch = chips.pinch((0.24, -0.05, 0.04), _normal(45, 90), depth=0.005)
     # At 45 degrees the chip face is 5 mm out at 5 mm down; the tool point sits 2 mm short of it so the
     # fixed finger's face (5 mm along +X) clears the chip by 3 mm.
@@ -67,3 +67,13 @@ def test_lifted_spots_any_chip_whose_top_rose():
     before = {"chip_1": (0.2, 0.0, 0.03), "chip_2": (0.2, 0.0, 0.02)}
     assert chips.lifted(before, {"chip_1": (0.2, 0.0, 0.03), "chip_2": (0.15, 0.06, 0.12)}) == ["chip_2"]
     assert chips.lifted(before, before) == []
+
+
+def test_closing_opening_leaves_the_gap_asked_for():
+    assert chips.opening_for_gap(-0.0019) == pytest.approx(0.0, abs=1e-3)
+    assert chips.opening_for_gap(0.0096) == pytest.approx(0.09, abs=2e-3)
+
+
+def test_jaws_stopped_on_a_chip_are_not_blocked():
+    assert not chips.jaws_blocked(chips.opening_for_gap(0.003))
+    assert chips.jaws_blocked(chips.opening_for_gap(0.015))
