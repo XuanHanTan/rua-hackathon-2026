@@ -19,17 +19,18 @@ class Pose:
     jaw_yaw: float | None = None
 
 
-HOME = Pose((0.14, 0.0, 0.20))
-# Survey poses, best first: the wrist camera sees the whole food zone with nothing under the claw.
-# Found with the camera model against the sim scene; startup takes the first the planner can reach.
+# Reachable on the venue arm, whose wrist_flex stops at +76 degrees and elbow at +91 (its rest pose),
+# so nothing folds in closer than about 18 cm from the base. The sim takes the same joint travel.
+HOME = Pose((0.18, 0.0, 0.20))
+# Survey poses, best first: the wrist camera sees the whole chip bowl with nothing under the claw, and
+# the scan's 3 cm steps along the reach and down stay reachable. Found with the camera model and the
+# venue arm's planner; startup takes the first the planner can reach.
 SURVEY_CANDIDATES = (
-    Pose((0.17, 0.0, 0.18), (1.0, 0.0, -0.8), 3.18),
-    Pose((0.19, 0.0, 0.18), (1.0, 0.0, -1.0), 3.18),
-    Pose((0.17, 0.0, 0.14), (1.0, 0.0, -1.3), 3.69),
-    Pose((0.17, 0.0, 0.16), (1.0, 0.0, -1.0)),
+    Pose((0.20, 0.0, 0.20), (1.0, 0.0, -0.5), 0.79),
+    Pose((0.22, 0.0, 0.20), (1.0, 0.0, -0.5), 0.79),
 )
 SURVEY = SURVEY_CANDIDATES[0]
-CARRY = Pose((0.15, 0.06, 0.18))
+CARRY = Pose((0.16, 0.08, 0.18))
 FACE_APPROACH = Pose((0.04, 0.155, 0.26))
 # Where tools/try_part.py releases food when no face is involved.
 AIR = Pose((0.15, 0.12, 0.18))

@@ -13,8 +13,11 @@ fi
 
 uv sync --locked --quiet
 rm -f "$state_file"
+# The simulated arm takes the venue arm's calibrated joint travel (arms/<serial>/ in this repo), so it
+# stops where the real arm does and a pose that plans here plans there.
 uv run --locked rua serve --local-only-no-remote-cameras \
   --profile "$PWD/profiles/single.toml" \
+  --so101-serial "${SO101_SERIAL:-5CBC432354}" --so101-config-directory "$PWD/.." \
   --work-directory "$station_dir" --simulator-connect-seconds 120 &
 station=$!
 sim=""
