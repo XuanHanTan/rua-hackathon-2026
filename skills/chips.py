@@ -38,7 +38,7 @@ from common.ctx import Ctx
 from hebbian_rua.client.contract.station_api import QuaternionOrientation
 
 from common.motion import _exact, gripper, move_to, reachable, wrist_jpeg
-from common.poses import CARRY, FAST, SLOW, SURVEY, TABLE_Z, Pose, Vec3
+from common.poses import CARRY, FAST, SLOW, SURVEY, Pose, Vec3
 from common.scene_map import Food
 
 
@@ -61,17 +61,14 @@ BACK_OFF = 0.03  # the grip is approached from this far back along the approach
 # Approach tilts from straight down, best first: hand-guided grasps on real Doritos (data/grasps/) came
 # in at 24 to 32 degrees.
 SCOOP_TILTS = tuple(math.radians(t) for t in (26, 20, 32, 40, 50))
-SCOOP_ROLLS = tuple(math.radians(t) for t in range(-90, 91, 15))  # jaw turns off the arm's plane to try
-TURN_THRESHOLD = math.radians(15)  # turn the wrist when the food lies further than this from square
+SCOOP_ROLLS = tuple(math.radians(t) for t in (0, 15, -15, 30, -30, 45, -45))  # jaw off the arm's plane
 SCOOP_CLEARANCE = 0.002  # the fixed finger's face passes this far under the edge
 SCOOP_DEPTH = 0.012  # the fingertips go this far past the edge
 SCOOP_BACK_OFF = 0.04  # the scoop starts this far back along its approach
 SCOOP_OPENING = 0.30  # the moving finger clears the chip on the way in
-SCOOP_EDGE_HEIGHT = TABLE_Z + 0.02  # aim 2 cm above the table: about the top of food on the plate
-ALIGN_STEPS = 8  # looks at the scoop's start before going in
-MAX_NUDGE = 0.02  # largest correction per look, in metres
-NUDGE_GAIN = 0.7  # move this share of the measured offset, so the aim converges without overshooting
-MAX_GEMINI_NUDGE = 0.03  # largest sideways move Gemini's own estimate may ask for per look
+SCOOP_EDGE_HEIGHT = 0.005  # aim height of a chip edge: the hand-guided grasps closed at -0.3 to -1.3 cm
+ALIGN_STEPS = 5  # looks at the scoop's start before going in
+MAX_NUDGE = 0.04  # largest correction per look, in metres
 CATCH_EXTRA = 0.02  # once Gemini says it will catch, the fingers go this much further in
 SCOOP_FORWARD = 0.0  # the first aim is this far beyond the food's point along the reach
 PILE_RADIUS = 0.10  # chips this close to the food's point, in XY, are in its bowl (about 10 cm across)
@@ -449,20 +446,19 @@ async def _lift(ctx: Ctx, grip: Pinch) -> bool:
     return await move_to(ctx, (grip.xyz[0], grip.xyz[1], LIFT_HEIGHT), speed=SLOW)
 
 
-async def _scoop_for(ctx: Ctx, edge: Vec3, pan_axis, roll: float = 0.0) -> tuple[Pinch, float] | None:
-    """The reachable scoop at this edge with the jaws turned closest to `roll` off the arm's plane
-    (0 is the fixed finger straight below), and the roll it got."""
+async def _scoop_for(ctx: Ctx, edge: Vec3, pan_axis) -> Pinch | None:
+    """The reachable scoop at this edge with the jaws closest to straight down across it."""
     down = np.array([0.0, 0.0, -1.0])
-    for candidate in sorted(SCOOP_ROLLS, key=lambda r: abs(r - roll)):
+    for roll in SCOOP_ROLLS:
         for tilt in SCOOP_TILTS:
             a = approach_for(tilt, edge, pan_axis)
             below = down - (down @ a) * a
             below /= np.linalg.norm(below)
-            closing = math.cos(candidate) * below + math.sin(candidate) * np.cross(a, below)
+            closing = math.cos(roll) * below + math.sin(roll) * np.cross(a, below)
             grip = scoop(edge, a, closing)
             start = tuple(float(v) for v in np.asarray(grip.xyz) - SCOOP_BACK_OFF * grip.approach)
             if await _reachable_exactly(ctx, grip.xyz, grip.rotation) and await _reachable_exactly(ctx, start, grip.rotation):
-                return grip, candidate
+                return grip
     return None
 
 
@@ -480,21 +476,6 @@ def nudge(tip_px, edge_px, focal: float, depth: float, camera_rotation, sideways
     return move * (MAX_NUDGE / length) if length > MAX_NUDGE else move
 
 
-def food_turn(ends, roll: float) -> float:
-    """How far to turn the wrist so the jaws close square across the food, from its two ends in the
-    photo, in radians within -90 to 90 degrees. With the wrist unturned (roll 0) the fixed finger is
-    below the moving one, so the jaws close top to bottom in the photo and a food lying left to right
-    is square to them; turning the wrist turns that line with it."""
-    (y0, x0), (y1, x1) = ends
-    lying = math.atan2(-(y1 - y0), x1 - x0)  # the food's angle from left-to-right in the photo
-    turn = lying - roll
-    while turn > math.pi / 2:
-        turn -= math.pi
-    while turn <= -math.pi / 2:
-        turn += math.pi
-    return turn
-
-
 def sideways_of(point, pan_axis) -> np.ndarray:
     """The horizontal unit across the arm's reach at `point` (to the arm's left)."""
     out = np.asarray(point[:2], dtype=float) - np.asarray(pan_axis[:2], dtype=float)
@@ -506,44 +487,37 @@ async def _line_up(ctx: Ctx, edge, pan_axis, label: str = "chip") -> tuple[Pinch
     """Go to the start of a scoop at `edge`, ask Gemini whether going in will catch a chip, and nudge
     the target (with a fresh reachable scoop each time) until it says yes. Returns the scoop, its
     start, and whether Gemini said it will catch."""
-    found = await _scoop_for(ctx, edge, pan_axis)
-    if found is None:
+    grip = await _scoop_for(ctx, edge, pan_axis)
+    if grip is None:
         print(f"chips: no reachable scoop at {np.round(edge, 3).tolist()}")
         return None, None, False
-    grip, roll = found
     for step in range(ALIGN_STEPS):
         start = tuple(float(v) for v in np.asarray(grip.xyz) - SCOOP_BACK_OFF * grip.approach)
         tilt = math.degrees(math.acos(-grip.approach[2]))
-        print(f"chips: scoop toward {np.round(edge, 3).tolist()}, approach {tilt:.0f} deg from down, wrist turned {math.degrees(roll):.0f} deg")
+        print(f"chips: scoop toward {np.round(edge, 3).tolist()}, approach {tilt:.0f} deg from down")
         await gripper(ctx, GRIP_OPENING)  # closed, so the fingertips are easy to see
         if not await _move_exact(ctx, start, grip.rotation, FAST):
             return grip, start, False
         frame = await capture(ctx)
         size = frame.image.shape[:2]
         ok, jpeg = cv2.imencode(".jpg", frame.image)
-        verdict = gemini.will_catch(jpeg.tobytes(), label) if ok else {"will_catch": False, "tip": None, "edge": None, "ends": None, "why": ""}
+        verdict = gemini.will_catch(jpeg.tobytes(), label) if ok else {"will_catch": False, "tip": None, "edge": None, "why": ""}
         print(f"chips: will it catch? {verdict['will_catch']} ({verdict['why']})")
         if verdict["will_catch"]:
-            return grip, start, True  # Gemini sees the actual alignment; trust it
-        turn = food_turn(verdict["ends"], roll) if verdict["ends"] else 0.0
-        side = sideways_of(edge, pan_axis)
-        if verdict["move_left_cm"] is not None:
-            # Gemini's own estimate; "left in the photo" is the camera's -x, taken across the reach.
-            toward = -float(frame.rotation[:, 0] @ side)
-            move = math.copysign(min(abs(verdict["move_left_cm"]) / 100, MAX_GEMINI_NUDGE), verdict["move_left_cm"]) * math.copysign(1.0, toward) * side
-        elif verdict["tip"] is not None and verdict["edge"] is not None:
-            depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
-            move = NUDGE_GAIN * nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, side)
-        else:
+            return grip, start, True
+        if verdict["tip"] is None or verdict["edge"] is None:
             break
+        depth = float((np.asarray(start) - frame.position) @ -frame.rotation[:, 2])
+        move = nudge(gemini.to_pixel(verdict["tip"], size), gemini.to_pixel(verdict["edge"], size), _lens(ctx, size).focal_px, depth, frame.rotation, sideways_of(edge, pan_axis))
+        if not _in_sim(ctx):
+            move = -move  # the real wrist image is mirrored against the model in the scoop pose
         moved = tuple(float(v) for v in np.asarray(edge) + move)
-        wanted = roll + (turn if abs(turn) >= TURN_THRESHOLD else 0.0)
-        found = await _scoop_for(ctx, moved, pan_axis, wanted)
-        if found is None:
+        moved_grip = await _scoop_for(ctx, moved, pan_axis)
+        if moved_grip is None:
             print(f"chips: no reachable scoop after nudging {np.round(move * 1000).tolist()} mm")
             break
-        print(f"chips: nudging {np.round(move * 1000).tolist()} mm, turning the wrist to {math.degrees(found[1]):.0f} deg (wanted {math.degrees(wanted):.0f})")
-        edge, (grip, roll) = moved, found
+        print(f"chips: nudging {np.round(move * 1000).tolist()} mm")
+        edge, grip = moved, moved_grip
     return grip, None, False
 
 
@@ -558,9 +532,7 @@ async def _scoop_pick(ctx: Ctx, food: Food, pan_axis) -> bool:
     if not catches:
         print("chips: Gemini doesn't think it will catch a chip; not going in")
         return False
-    forward = np.array([grip.approach[0], grip.approach[1], 0.0])
-    forward /= np.linalg.norm(forward)  # forward along the reach only: down is the table
-    deeper = tuple(float(v) for v in np.asarray(grip.xyz) + CATCH_EXTRA * forward)
+    deeper = tuple(float(v) for v in np.asarray(grip.xyz) + CATCH_EXTRA * grip.approach)
     target = deeper if await _reachable_exactly(ctx, deeper, grip.rotation) else grip.xyz
     await gripper(ctx, SCOOP_OPENING)
     await _move_exact(ctx, target, grip.rotation, SLOW)  # may stop short against the heap; close anyway
