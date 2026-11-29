@@ -20,7 +20,7 @@ from face.locate import face_xyz
 from face.mouth import MouthWatcher
 
 FACE_FIND_TIMEOUT = 5.0
-BITE_TIMEOUT = 10.0
+BITE_TIMEOUT = 20.0
 MAX_FACE_JUMP = 0.05
 
 
@@ -87,8 +87,9 @@ async def _wait_for_face(ctx: Ctx, reference: Vec3 | None, timeout: float = FACE
             await asyncio.sleep(0.4)
 
 
-async def _wait_for_bite(ctx: Ctx, watcher: MouthWatcher | None, timeout: float = BITE_TIMEOUT) -> bool:
-    """Wait up to `timeout` seconds for a bite."""
+async def _wait_for_bite(ctx: Ctx, watcher: MouthWatcher | None, timeout: float | None = None) -> bool:
+    """Wait up to `timeout` (default BITE_TIMEOUT) seconds for a bite."""
+    timeout = BITE_TIMEOUT if timeout is None else timeout
     if ctx.camera == "sim_wrist":
         from sim import truth  # noqa: PLC0415
 
@@ -103,8 +104,13 @@ async def _wait_for_bite(ctx: Ctx, watcher: MouthWatcher | None, timeout: float 
     use_jev = bool(os.environ.get("TYPESAFE_API_KEY"))
     saw_open = watcher.is_open if watcher is not None else False
     deadline = time.monotonic() + timeout
+    print(f"[feed] waiting up to {timeout:.0f} s for a bite (mouth open, then closed)")
+    last_state = None
     while time.monotonic() < deadline:
         if watcher is not None:
+            if watcher.is_open != last_state:
+                last_state = watcher.is_open
+                print(f"[feed] mouth {'open' if last_state else 'closed'}")
             if watcher.is_open:
                 saw_open = True
             elif saw_open and not watcher.is_open:

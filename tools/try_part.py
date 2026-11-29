@@ -68,7 +68,7 @@ async def hover(ctx: Ctx, report: Report, food: Food) -> None:
         await report.move("HOVER (solver's angle)", move_to(ctx, above))
 
 
-async def try_food(ctx: Ctx, report: Report, part: str, food: Food, webcam: int | None = None) -> None:
+async def try_food(ctx: Ctx, report: Report, part: str, food: Food, webcam: int | None = None, standoff: float = poses.BITE_STANDOFF) -> None:
     skill = importlib.import_module(f"skills.{part}")
     print(f"Trying skills.{part} on {food.label} at {food.xyz}")
     await report.move("open gripper", gripper(ctx, 1.0))
@@ -89,8 +89,7 @@ async def try_food(ctx: Ctx, report: Report, part: str, food: Food, webcam: int 
             watcher.start()
             try:
                 feed = importlib.import_module("skills.feed")
-                # The spec's 4 to 5 cm in front of the mouth, not feed()'s closer default.
-                await report.part("skills.feed.feed", feed.feed(ctx, skill, watcher, standoff=poses.BITE_STANDOFF))
+                await report.part("skills.feed.feed", feed.feed(ctx, skill, watcher, standoff=standoff))
             finally:
                 watcher.stop()
         await report.move("HOME", move_to(ctx, poses.HOME))
@@ -145,7 +144,7 @@ async def run(args: argparse.Namespace) -> int:
         if food is None:
             await try_feed(ctx, report)
         else:
-            await try_food(ctx, report, args.part, food, args.webcam if args.feed else None)
+            await try_food(ctx, report, args.part, food, args.webcam if args.feed else None, args.standoff)
     print("A fixed move failed." if report.failed else "All fixed moves ran.")
     return 1 if report.failed else 0
 
@@ -158,6 +157,7 @@ def main() -> None:
     parser.add_argument("--scan", action="store_true", help="find the food with the startup calibration and a Gemini scan")
     parser.add_argument("--feed", action="store_true", help="after the pick, feed it to the person (skills.feed) instead of releasing it in the air")
     parser.add_argument("--webcam", type=int, default=1, help="OpenCV index of the laptop webcam that watches the mouth (default 1)")
+    parser.add_argument("--standoff", type=float, default=poses.BITE_STANDOFF, help="how far short of the mouth the fingertips stop, in metres (default the spec's BITE_STANDOFF)")
     sys.exit(asyncio.run(run(parser.parse_args())))
 
 
