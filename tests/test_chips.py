@@ -175,3 +175,15 @@ def test_a_nudge_is_capped():
     side = (0.0, 1.0, 0.0)
     move = chips.nudge((5000, 0), (0, 0), focal=500.0, depth=0.05, camera_rotation=np.eye(3), sideways=side)
     assert np.linalg.norm(move) == pytest.approx(chips.MAX_NUDGE)
+
+
+def test_no_turn_for_food_lying_left_to_right_with_the_wrist_unturned():
+    assert chips.food_turn([(300, 100), (300, 400)], 0.0) == pytest.approx(0.0)
+    assert chips.food_turn([(300, 400), (300, 100)], 0.0) == pytest.approx(0.0)
+
+
+def test_turn_follows_the_food_and_allows_for_the_current_turn():
+    assert math.degrees(chips.food_turn([(400, 100), (100, 400)], 0.0)) == pytest.approx(45.0)
+    assert math.degrees(chips.food_turn([(100, 100), (400, 400)], 0.0)) == pytest.approx(-45.0)
+    assert math.degrees(chips.food_turn([(400, 100), (100, 400)], math.radians(45))) == pytest.approx(0.0)
+    assert abs(math.degrees(chips.food_turn([(100, 300), (400, 300)], 0.0))) == pytest.approx(90.0)
